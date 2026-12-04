@@ -85,6 +85,7 @@ import { plural } from "@/lib/utils"
 import { haptic, playRestChime, primeRestChime } from "@/lib/session-feedback"
 import { CoachNoteList } from "@/components/coach-note-card"
 import { EquipmentChip } from "@/components/equipment-capture"
+import { describeEquipment, getCachedEquipment } from "@/lib/equipment"
 import { useCoachNotes } from "@/hooks/useCoachNotes"
 import type { CoachNote } from "@/lib/coach-notes"
 
@@ -3232,8 +3233,12 @@ export default function WorkoutSessionComponent({
         ? nonGhostSets.slice(0, -1)
         : nonGhostSets
       const allCompleted = trimmedSets.every((set: any) => set.completed && !isSetIncomplete(set))
+      // The equipment in effect today (today-only, else standing), from the
+      // cache the equipment chip keeps current. History stores the name only.
+      const equipment = exercise?.name ? getCachedEquipment(exercise.name) : null
       return {
         ...exercise,
+        ...(equipment ? { equipmentName: describeEquipment(equipment) } : {}),
         sets: trimmedSets,
         completed: allCompleted,
       }
@@ -3339,9 +3344,11 @@ export default function WorkoutSessionComponent({
           })
         }
         const exerciseRatings: Record<string, ExerciseRating> = {}
+        const exerciseEquipment: Record<string, string> = {}
         cleanedExercises.forEach((exercise: any) => {
           const exId = exercise?.id || exercise?.name
           if (exId) exerciseRatings[exId] = exercise.rating ?? null
+          if (exId && exercise.equipmentName) exerciseEquipment[exId] = exercise.equipmentName
         })
         await updateWorkoutDraft(completedWorkoutId, {
           completed_at: completedAt,
@@ -3349,6 +3356,7 @@ export default function WorkoutSessionComponent({
           routine_name: routine.name,
           gym,
           exercise_ratings: exerciseRatings,
+          ...(Object.keys(exerciseEquipment).length > 0 ? { exercise_equipment: exerciseEquipment } : {}),
         })
         await markWorkoutPending(completedWorkoutId)
         const allSetDrafts: WorkoutSetDraft[] = []
