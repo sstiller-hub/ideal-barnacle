@@ -1,39 +1,45 @@
 import { NextResponse } from "next/server"
-import { z } from "zod"
+import Anthropic from "@anthropic-ai/sdk"
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod"
+import * as z from "zod/v4"
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { checkRateLimit } from "@/lib/rate-limit"
-import {
-  EQUIPMENT_IDENTIFICATION_SCHEMA,
-  buildIdentifyPrompt,
-  parseIdentification,
-} from "@/lib/equipment"
+
+// Identifies the gym equipment in a photo. Returns a suggestion only — the
+// client shows it for the user to confirm or edit before anything is saved.
 
 export const runtime = "nodejs"
-export const maxDuration = 30
+export const maxDuration = 60
 
-const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-const DEFAULT_MODEL = "claude-sonnet-5-5"
-// Vercel caps request bodies at 4.5 MB; the client sends a ~1280px JPEG.
-const MAX_BASE64_CHARS = 4_000_000
-const TIMEOUT_MS = 25_000
+const MAX_BASE64_LENGTH = 6_000_000 // ~4.5 MB decoded; the client sends ~300 KB
+const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const
 
-const bodySchema = z.object({
-  image: z.string().min(100).max(MAX_BASE64_CHARS),
-  media_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  exercise_name: z.string().trim().min(1).max(120),
+const RequestSchema = z.object({
+  exerciseName: z.string().trim().min(1).max(200),
+  image: z.string().min(1).max(MAX_BASE64_LENGTH),
+  mediaType: z.enum(MEDIA_TYPES),
 })
 
-type AnthropicContentBlock = { type: string; text?: string }
-type AnthropicResponse = {
-  content?: AnthropicContentBlock[]
-  stop_reason?: string
-  error?: { message?: string }
-}
+const SuggestionSchema = z.object({
+  identified: z.boolean(),
+  equipment_name: z.string(),
+  brand: z.string().nullable(),
+  equipment_type: z.string().nullable(),
+  notes: z.string().nullable(),
+})
+
+const SYSTEM_PROMPT = `You identify gym equipment from a photo so a lifter can record exactly which piece of equipment they used for an exercise. The record is used to keep their training history on a consistent load scale, so precision matters more than sounding confident.
+
+Return:
+- identified: true only if the photo clearly shows a piece of gym equipment.
+- equipment_name: a short, specific name a lifter would recognise, e.g. "Iso-Lateral Chest Press", "Plate-Loaded Hack Squat", "Dual Adjustable Pulley". Include the model or line name if a label is legible. If identified is false, give your best short description of what the photo shows instead.
+- brand: the manufacturer only if a logo or label is visible (e.g. "Hammer Strength", "Life Fitness", "Matrix"); otherwise null. Do not guess a brand from shape alone.
+- equipment_type: one of "selectorized machine", "plate-loaded machine", "cable", "smith machine", "free weight", "bench", "rack", "bodyweight station", "cardio", or "other".
+- notes: one short sentence on anything that affects loading or setup and is visible in the photo (e.g. "Weight stack in 15 lb increments", "Converging arms, independent sides"). null if nothing relevant is visible.`
 
 export async function POST(request: Request) {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    return NextResponse.json({ error: "Equipment ID isn't set up: ANTHROPIC_API_KEY is missing." }, { status: 503 })
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return NextResponse.json({ error: "Equipment photos aren't set up on this server." }, { status: 503 })
   }
 
   const supabase = getSupabaseAdmin()
@@ -46,90 +52,65 @@ export async function POST(request: Request) {
   if (authError || !authData?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
-  const userId = authData.user.id
 
-  const rateLimit = checkRateLimit(`equipment:${userId}`, 20, 60_000)
+  const rateLimit = checkRateLimit(`equipment-identify:${authData.user.id}`, 20, 60 * 60_000)
   if (!rateLimit.allowed) {
     return NextResponse.json(
-      { error: "Too many requests" },
+      { error: "Too many photos this hour. Try again later." },
       { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
     )
   }
 
-  let body: z.infer<typeof bodySchema>
-  try {
-    body = bodySchema.parse(await request.json())
-  } catch {
-    return NextResponse.json({ error: "Invalid photo payload" }, { status: 400 })
+  const parsedBody = RequestSchema.safeParse(await request.json().catch(() => null))
+  if (!parsedBody.success) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 })
   }
+  const { exerciseName, image, mediaType } = parsedBody.data
 
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
-  let response: Response
+  const client = new Anthropic()
   try {
-    response = await fetch(ANTHROPIC_URL, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: process.env.ANTHROPIC_EQUIPMENT_MODEL || DEFAULT_MODEL,
-        max_tokens: 1024,
-        // Mid-workout: keep it quick. Schema-constrained JSON instead of a
-        // forced tool call, which Sonnet 5.5 rejects.
-        output_config: {
-          effort: "low",
-          format: { type: "json_schema", schema: EQUIPMENT_IDENTIFICATION_SCHEMA },
+    const response = await client.beta.messages.parse({
+      model: "claude-opus-5-5",
+      max_tokens: 4000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(SuggestionSchema) },
+      system: SYSTEM_PROMPT,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+            {
+              type: "text",
+              text: `This is the equipment I'm about to use for: ${exerciseName}. What is it?`,
+            },
+          ],
         },
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "image", source: { type: "base64", media_type: body.media_type, data: body.image } },
-              { type: "text", text: buildIdentifyPrompt(body.exercise_name) },
-            ],
-          },
-        ],
-      }),
+      ],
     })
+
+    if (response.stop_reason === "refusal") {
+      return NextResponse.json({ error: "Couldn't read that photo. Try another angle." }, { status: 422 })
+    }
+    const suggestion = response.parsed_output
+    if (!suggestion || !suggestion.equipment_name.trim()) {
+      return NextResponse.json({ error: "Couldn't identify the equipment. Try another photo." }, { status: 422 })
+    }
+    return NextResponse.json({ data: suggestion })
   } catch (error) {
-    const aborted = error instanceof Error && error.name === "AbortError"
-    return NextResponse.json(
-      { error: aborted ? "Claude took too long. Try again or type the name." : "Couldn't reach Claude." },
-      { status: 504 }
-    )
-  } finally {
-    clearTimeout(timeout)
+    if (error instanceof Anthropic.RateLimitError) {
+      return NextResponse.json({ error: "Identification is busy. Try again in a minute." }, { status: 503 })
+    }
+    if (error instanceof Anthropic.BadRequestError) {
+      console.warn("[equipment-identify] bad request", error.message)
+      return NextResponse.json({ error: "That photo couldn't be processed." }, { status: 422 })
+    }
+    if (error instanceof Anthropic.APIError) {
+      console.error("[equipment-identify] api error", error.status, error.message)
+      return NextResponse.json({ error: "Identification failed. Try again." }, { status: 502 })
+    }
+    console.error("[equipment-identify] unexpected error", error)
+    return NextResponse.json({ error: "Identification failed. Try again." }, { status: 500 })
   }
-
-  let payload: AnthropicResponse
-  try {
-    payload = (await response.json()) as AnthropicResponse
-  } catch {
-    return NextResponse.json({ error: "Claude returned an unreadable response." }, { status: 502 })
-  }
-
-  if (!response.ok) {
-    console.warn("[equipment] anthropic error", response.status, payload?.error?.message)
-    return NextResponse.json({ error: "Claude couldn't read that photo." }, { status: 502 })
-  }
-  if (payload.stop_reason === "refusal") {
-    return NextResponse.json({ error: "Claude declined that photo. Type the name instead." }, { status: 422 })
-  }
-
-  const text = payload.content?.find((block) => block.type === "text")?.text
-  let identification = null
-  try {
-    identification = text ? parseIdentification(JSON.parse(text)) : null
-  } catch {
-    identification = null
-  }
-  if (!identification) {
-    return NextResponse.json({ error: "Claude couldn't name that equipment. Type the name instead." }, { status: 422 })
-  }
-
-  return NextResponse.json({ data: identification })
 }

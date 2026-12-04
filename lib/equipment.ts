@@ -1,163 +1,206 @@
+import { supabase } from "@/lib/supabase"
+
 /**
- * Equipment photos: snap the machine you're about to use, Claude names it,
- * you confirm the name, and it sticks to that exercise.
+ * Equipment per exercise, identified from a photo.
  *
- * Two scopes:
- *  - Sticky ("from now on"): saved per exercise name and pre-loaded into every
- *    future session until a new photo replaces it or it is removed.
- *  - Today only: lives on the session's exercise and disappears with the
- *    session. The sticky equipment comes back next time.
+ * The user photographs the machine/bench/bar they are about to use. Claude
+ * (via /api/equipment/identify) suggests what it is; nothing is saved until
+ * the user confirms or edits that suggestion and picks how long it applies:
  *
- * Keyed by exercise name like every other per-exercise setting, so a Cape
- * exercise ("<name> [Cape]") keeps its own equipment automatically.
+ *   • standing — this is the equipment from now on, until another photo
+ *     replaces it.
+ *   • today    — only for today's local date; tomorrow the exercise falls
+ *     back to its standing equipment.
  *
- * Claude's answer is a suggestion. Nothing is stored until the user confirms
- * it (and can edit the name first), per the system-of-record rules.
+ * Rows are append-only (see supabase/migrations/018_exercise_equipment.sql),
+ * so the history of what was used stays intact.
  */
 
-export const EQUIPMENT_KINDS = [
-  "plate_loaded",
-  "selectorized",
-  "cable",
-  "smith",
-  "free_weight",
-  "bench_rack",
-  "bodyweight",
-  "cardio",
-  "other",
-] as const
+export type EquipmentScope = "standing" | "today"
 
-export type EquipmentKind = (typeof EQUIPMENT_KINDS)[number]
-
-export const EQUIPMENT_KIND_LABELS: Record<EquipmentKind, string> = {
-  plate_loaded: "Plate-loaded",
-  selectorized: "Pin-select stack",
-  cable: "Cable",
-  smith: "Smith machine",
-  free_weight: "Free weight",
-  bench_rack: "Bench / rack",
-  bodyweight: "Bodyweight station",
-  cardio: "Cardio",
-  other: "Other",
-}
-
-export type EquipmentConfidence = "high" | "medium" | "low"
-
-/** What the identify route returns: Claude's read of the photo. */
-export type EquipmentIdentification = {
-  name: string
+export type EquipmentRecord = {
+  id: string
+  exercise_name: string
+  equipment_name: string
   brand: string | null
-  kind: EquipmentKind
-  confidence: EquipmentConfidence
-  matchesExercise: boolean
-  note: string | null
+  equipment_type: string | null
+  notes: string | null
+  scope: EquipmentScope
+  valid_on: string | null
+  created_at: string
 }
 
-/** What gets stored once the user confirms. */
-export type ExerciseEquipment = {
-  name: string
+/** What the identify route returns. A suggestion only: the user confirms it. */
+export type EquipmentSuggestion = {
+  identified: boolean
+  equipment_name: string
   brand: string | null
-  kind: EquipmentKind
-  /** Small JPEG data URL so the card can show what was photographed. */
-  photo: string | null
-  setAt: string
+  equipment_type: string | null
+  notes: string | null
 }
 
-export type EquipmentScope = "sticky" | "today"
-
-export const EQUIPMENT_NAME_MAX = 80
-
-/** Structured-output schema the identify route hands to Claude. */
-export const EQUIPMENT_IDENTIFICATION_SCHEMA = {
-  type: "object",
-  properties: {
-    name: {
-      type: "string",
-      description:
-        "Short display name. Brand and model line only when visible in the photo (placard, logo, decal), e.g. 'Hammer Strength Iso-Lateral Row'. Otherwise a plain description, e.g. 'Plate-loaded seated row'.",
-    },
-    brand: {
-      type: ["string", "null"],
-      description: "Manufacturer only if visible in the photo, else null.",
-    },
-    kind: { type: "string", enum: [...EQUIPMENT_KINDS] },
-    confidence: { type: "string", enum: ["high", "medium", "low"] },
-    matches_exercise: {
-      type: "boolean",
-      description: "True when this equipment can plausibly be used for the named exercise.",
-    },
-    note: {
-      type: ["string", "null"],
-      description:
-        "One short sentence on anything that changes how loads compare to another machine (lever ratio, starting resistance, cam), or null.",
-    },
-  },
-  required: ["name", "brand", "kind", "confidence", "matches_exercise", "note"],
-  additionalProperties: false,
-} as const
-
-export function buildIdentifyPrompt(exerciseName: string): string {
-  return [
-    `I'm about to do "${exerciseName}" on the gym equipment in this photo.`,
-    "Identify the equipment so I can log which machine my sets were done on.",
-    "Read any brand placards, logos or model decals that are visible. Do not invent a model name you cannot see; describe the machine instead.",
-    "If the photo does not show gym equipment, say so in the name with low confidence.",
-  ].join(" ")
+export function equipmentKey(exerciseName: string): string {
+  return exerciseName.toLowerCase().trim()
 }
 
-function cleanString(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null
-  const trimmed = value.replace(/\s+/g, " ").trim()
-  if (!trimmed) return null
-  return trimmed.length > max ? trimmed.slice(0, max).trim() : trimmed
-}
-
-function asKind(value: unknown): EquipmentKind {
-  const lowered = typeof value === "string" ? value.toLowerCase().trim() : ""
-  return (EQUIPMENT_KINDS as readonly string[]).includes(lowered) ? (lowered as EquipmentKind) : "other"
-}
-
-function asConfidence(value: unknown): EquipmentConfidence {
-  const lowered = typeof value === "string" ? value.toLowerCase().trim() : ""
-  return lowered === "high" || lowered === "medium" ? lowered : "low"
+/** The user's local calendar date as YYYY-MM-DD. */
+export function localDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
 }
 
 /**
- * Normalize Claude's JSON into an identification. Enum casing is not
- * guaranteed by structured outputs, so compare case-insensitively.
- * Returns null when there is no usable name.
+ * The equipment in effect for one exercise on `today`: the newest today-only
+ * row for that date, otherwise the newest standing row, otherwise none.
  */
-export function parseIdentification(raw: unknown): EquipmentIdentification | null {
-  if (!raw || typeof raw !== "object") return null
-  const record = raw as Record<string, unknown>
-  const name = cleanString(record.name, EQUIPMENT_NAME_MAX)
-  if (!name) return null
-  return {
-    name,
-    brand: cleanString(record.brand, 40),
-    kind: asKind(record.kind),
-    confidence: asConfidence(record.confidence),
-    matchesExercise: record.matches_exercise !== false,
-    note: cleanString(record.note, 200),
+export function resolveActiveEquipment(
+  records: EquipmentRecord[],
+  exerciseName: string,
+  today: string = localDateKey()
+): EquipmentRecord | null {
+  const key = equipmentKey(exerciseName)
+  const mine = records
+    .filter((record) => equipmentKey(record.exercise_name) === key)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  return (
+    mine.find((record) => record.scope === "today" && record.valid_on === today) ??
+    mine.find((record) => record.scope === "standing") ??
+    null
+  )
+}
+
+// --- Local cache ----------------------------------------------------------
+// Keeps equipment visible offline and before the Supabase fetch returns.
+
+const CACHE_KEY = "akt_exercise_equipment_v1"
+const CACHE_LIMIT = 200
+
+function readCache(): EquipmentRecord[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as EquipmentRecord[]) : []
+  } catch {
+    return []
   }
 }
 
-/** Today-only wins over sticky; sticky is what comes back next session. */
-export function effectiveEquipment(exercise: {
-  equipment?: ExerciseEquipment | null
-  equipmentToday?: ExerciseEquipment | null
-}): { equipment: ExerciseEquipment; scope: EquipmentScope } | null {
-  if (exercise.equipmentToday) return { equipment: exercise.equipmentToday, scope: "today" }
-  if (exercise.equipment) return { equipment: exercise.equipment, scope: "sticky" }
-  return null
+function writeCache(records: EquipmentRecord[]) {
+  if (typeof window === "undefined") return
+  try {
+    const byId = new Map(records.map((record) => [record.id, record]))
+    const sorted = [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    localStorage.setItem(CACHE_KEY, JSON.stringify(sorted.slice(0, CACHE_LIMIT)))
+  } catch {
+    // Storage full or blocked: Supabase still has the record.
+  }
 }
 
-export function isExerciseEquipment(value: unknown): value is ExerciseEquipment {
-  if (!value || typeof value !== "object") return false
-  const record = value as Record<string, unknown>
-  return typeof record.name === "string" && record.name.trim().length > 0 && typeof record.setAt === "string"
+export function getCachedEquipment(exerciseName: string): EquipmentRecord | null {
+  return resolveActiveEquipment(readCache(), exerciseName)
 }
 
-export function normalizeEquipmentKey(exerciseName: string): string {
-  return exerciseName.toLowerCase().trim()
+const SELECT_COLUMNS =
+  "id, exercise_name, equipment_name, brand, equipment_type, notes, scope, valid_on, created_at"
+
+/** Current equipment for an exercise, from Supabase with the cache as fallback. */
+export async function loadActiveEquipment(exerciseName: string): Promise<EquipmentRecord | null> {
+  if (!supabase) return getCachedEquipment(exerciseName)
+  const today = localDateKey()
+  try {
+    const { data, error } = await supabase
+      .from("exercise_equipment")
+      .select(SELECT_COLUMNS)
+      .eq("exercise_name", equipmentKey(exerciseName))
+      .or(`scope.eq.standing,valid_on.eq.${today}`)
+      .order("created_at", { ascending: false })
+      .limit(20)
+    if (error) return getCachedEquipment(exerciseName)
+    const rows = (data ?? []) as EquipmentRecord[]
+    writeCache([...rows, ...readCache()])
+    return resolveActiveEquipment(rows, exerciseName, today)
+  } catch {
+    return getCachedEquipment(exerciseName)
+  }
+}
+
+/** Save the confirmed equipment. Returns the stored record. */
+export async function saveEquipment(input: {
+  exerciseName: string
+  equipmentName: string
+  brand: string | null
+  equipmentType: string | null
+  notes: string | null
+  scope: EquipmentScope
+  identifiedBy: "claude" | "manual"
+}): Promise<EquipmentRecord> {
+  if (!supabase) throw new Error("Sign in to save equipment.")
+  const { data: auth } = await supabase.auth.getUser()
+  if (!auth?.user) throw new Error("Sign in to save equipment.")
+
+  const { data, error } = await supabase
+    .from("exercise_equipment")
+    .insert({
+      user_id: auth.user.id,
+      exercise_name: equipmentKey(input.exerciseName),
+      equipment_name: input.equipmentName.trim(),
+      brand: input.brand?.trim() || null,
+      equipment_type: input.equipmentType?.trim() || null,
+      notes: input.notes?.trim() || null,
+      scope: input.scope,
+      valid_on: input.scope === "today" ? localDateKey() : null,
+      identified_by: input.identifiedBy,
+    })
+    .select(SELECT_COLUMNS)
+    .single()
+  if (error || !data) throw new Error(error?.message ?? "Could not save equipment.")
+  const record = data as EquipmentRecord
+  writeCache([record, ...readCache()])
+  return record
+}
+
+// --- Photo → suggestion ----------------------------------------------------
+
+const MAX_IMAGE_EDGE = 1568 // Claude's vision sweet spot; larger is downscaled anyway.
+
+/** Downscale a camera photo to a JPEG small enough to upload quickly. */
+async function compressImage(file: File): Promise<{ data: string; mediaType: "image/jpeg" }> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  const context = canvas.getContext("2d")
+  if (!context) throw new Error("Could not read the photo.")
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close?.()
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.85)
+  return { data: dataUrl.slice(dataUrl.indexOf(",") + 1), mediaType: "image/jpeg" }
+}
+
+export async function identifyEquipment(file: File, exerciseName: string): Promise<EquipmentSuggestion> {
+  if (!supabase) throw new Error("Sign in to identify equipment.")
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error("Sign in to identify equipment.")
+
+  const image = await compressImage(file)
+  const response = await fetch("/api/equipment/identify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ exerciseName, image: image.data, mediaType: image.mediaType }),
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(body?.error ?? "Could not identify the equipment.")
+  return body.data as EquipmentSuggestion
+}
+
+export function describeEquipment(record: Pick<EquipmentRecord, "equipment_name" | "brand">): string {
+  const name = record.equipment_name.trim()
+  const brand = record.brand?.trim()
+  if (!brand || name.toLowerCase().includes(brand.toLowerCase())) return name
+  return `${brand} ${name}`
 }

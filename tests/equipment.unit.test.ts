@@ -2,76 +2,60 @@ import test from "node:test"
 import assert from "node:assert/strict"
 
 import {
-  EQUIPMENT_IDENTIFICATION_SCHEMA,
-  effectiveEquipment,
-  isExerciseEquipment,
-  parseIdentification,
-  type ExerciseEquipment,
+  describeEquipment,
+  equipmentKey,
+  localDateKey,
+  resolveActiveEquipment,
+  type EquipmentRecord,
 } from "../lib/equipment"
 import { draftExerciseMeta } from "../lib/workout-draft-storage"
 import { validateWorkoutCommitPayload } from "../lib/workout-commit-validation"
 
-const sticky: ExerciseEquipment = {
-  name: "Hammer Strength Iso-Lateral Row",
-  brand: "Hammer Strength",
-  kind: "plate_loaded",
-  photo: null,
-  setAt: "2026-11-20T22:00:00.000Z",
+function record(partial: Partial<EquipmentRecord>): EquipmentRecord {
+  return {
+    id: partial.id ?? Math.random().toString(36).slice(2),
+    exercise_name: "seated row",
+    equipment_name: "Iso-Lateral Row",
+    brand: "Hammer Strength",
+    equipment_type: "plate_loaded",
+    notes: null,
+    scope: "standing",
+    valid_on: null,
+    created_at: "2026-11-20T22:00:00.000Z",
+    ...partial,
+  }
 }
-const today: ExerciseEquipment = { ...sticky, name: "Cybex Seated Row", brand: "Cybex", kind: "selectorized" }
 
-test("parseIdentification normalizes Claude's JSON", () => {
-  const parsed = parseIdentification({
-    name: "  Hammer Strength   Iso-Lateral Row ",
-    brand: "Hammer Strength",
-    kind: "Plate_Loaded",
-    confidence: "HIGH",
-    matches_exercise: true,
-    note: null,
-  })
-  assert.deepEqual(parsed, {
-    name: "Hammer Strength Iso-Lateral Row",
-    brand: "Hammer Strength",
-    kind: "plate_loaded",
-    confidence: "high",
-    matchesExercise: true,
-    note: null,
-  })
+test("equipmentKey matches the user_exercise_settings key", () => {
+  assert.equal(equipmentKey("  Seated Row [Cape] "), "seated row [cape]")
 })
 
-test("parseIdentification falls back safely on unknown values", () => {
-  const parsed = parseIdentification({ name: "Row thing", kind: "spaceship", confidence: "sure", brand: "" })
-  assert.equal(parsed?.kind, "other")
-  assert.equal(parsed?.confidence, "low")
-  assert.equal(parsed?.brand, null)
-  assert.equal(parsed?.matchesExercise, true)
+test("localDateKey uses the local calendar date", () => {
+  assert.equal(localDateKey(new Date(2026, 0, 5, 23, 59)), "2026-01-05")
 })
 
-test("parseIdentification rejects a missing name", () => {
-  assert.equal(parseIdentification({ name: "   " }), null)
-  assert.equal(parseIdentification(null), null)
-  assert.equal(parseIdentification("Hammer"), null)
+test("today-only for today wins, otherwise the newest standing row", () => {
+  const oldStanding = record({ id: "old", created_at: "2026-11-01T00:00:00.000Z" })
+  const newStanding = record({ id: "new", equipment_name: "Cybex Row", created_at: "2026-11-10T00:00:00.000Z" })
+  const todayOnly = record({ id: "today", scope: "today", valid_on: "2026-11-26", created_at: "2026-11-05T00:00:00.000Z" })
+  const yesterday = record({ id: "yday", scope: "today", valid_on: "2026-11-25", created_at: "2026-11-25T00:00:00.000Z" })
+  const all = [oldStanding, newStanding, todayOnly, yesterday]
+
+  assert.equal(resolveActiveEquipment(all, "Seated Row", "2026-11-26")?.id, "today")
+  assert.equal(resolveActiveEquipment(all, "Seated Row", "2026-11-27")?.id, "new")
+  assert.equal(resolveActiveEquipment([yesterday], "Seated Row", "2026-11-26"), null)
 })
 
-test("today-only wins, sticky is the fallback", () => {
-  assert.deepEqual(effectiveEquipment({ equipment: sticky, equipmentToday: today }), { equipment: today, scope: "today" })
-  assert.deepEqual(effectiveEquipment({ equipment: sticky }), { equipment: sticky, scope: "sticky" })
-  assert.equal(effectiveEquipment({}), null)
+test("Cape exercises keep their own equipment", () => {
+  const cape = record({ id: "cape", exercise_name: "seated row [cape]" })
+  assert.equal(resolveActiveEquipment([cape], "Seated Row", "2026-11-26"), null)
+  assert.equal(resolveActiveEquipment([cape], "Seated Row [Cape]", "2026-11-26")?.id, "cape")
 })
 
-test("isExerciseEquipment guards stored values", () => {
-  assert.equal(isExerciseEquipment(sticky), true)
-  assert.equal(isExerciseEquipment({ name: "", setAt: "x" }), false)
-  assert.equal(isExerciseEquipment({ name: "Row" }), false)
-  assert.equal(isExerciseEquipment(null), false)
-})
-
-test("schema keeps every property required and closed, as structured outputs needs", () => {
-  assert.equal(EQUIPMENT_IDENTIFICATION_SCHEMA.additionalProperties, false)
-  assert.deepEqual(
-    [...EQUIPMENT_IDENTIFICATION_SCHEMA.required].sort(),
-    Object.keys(EQUIPMENT_IDENTIFICATION_SCHEMA.properties).sort()
-  )
+test("describeEquipment adds the brand only when the name lacks it", () => {
+  assert.equal(describeEquipment({ equipment_name: "Iso-Lateral Row", brand: "Hammer Strength" }), "Hammer Strength Iso-Lateral Row")
+  assert.equal(describeEquipment({ equipment_name: "Hammer Strength Row", brand: "hammer strength" }), "Hammer Strength Row")
+  assert.equal(describeEquipment({ equipment_name: " Smith machine ", brand: null }), "Smith machine")
 })
 
 test("draftExerciseMeta merges ratings and equipment by exercise id", () => {

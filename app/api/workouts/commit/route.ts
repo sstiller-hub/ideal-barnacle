@@ -135,7 +135,7 @@ export async function POST(request: Request) {
         rating,
         rating_at: rating ? now : null,
         // Only sent when set, so payloads without equipment never touch the
-        // column (and work before migration 018 is applied).
+        // column (and work before migration 019 is applied).
         ...(equipmentByExerciseId.has(exerciseId) ? { equipment: equipmentByExerciseId.get(exerciseId) } : {}),
       })
     })
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
         .from("workout_exercises")
         .insert(exerciseRows)
         .select("id, exercise_id")
-      // Equipment is a nice-to-have; never let a missing column (migration 018
+      // Equipment is a nice-to-have; never let a missing column (migration 019
       // not yet applied) fail the workout itself.
       if (error && equipmentByExerciseId.size > 0 && /equipment/i.test(error.message)) {
         console.warn("[commit] retrying without equipment:", error.message)
