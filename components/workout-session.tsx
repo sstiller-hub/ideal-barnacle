@@ -30,7 +30,16 @@ import {
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
 import { supabase } from "@/lib/supabase"
 import { isWarmupExercise } from "@/lib/exercise-heuristics"
-import { capeNoteForExercise, fetchCapeContext, type CapeContext, type Gym } from "@/lib/gym"
+import { formatWorkoutDate } from "@/lib/workout-date"
+import {
+  GYM_LABELS,
+  capeNoteForExercise,
+  fetchCapeContext,
+  otherGymReference,
+  type CapeContext,
+  type Gym,
+  type OtherGymReference,
+} from "@/lib/gym"
 import {
   getCurrentInProgressSession,
   deleteSession,
@@ -240,6 +249,33 @@ function getSetComparison(
   return { status: "recovery", message: "Recovery set" }
 }
 
+// "SOWA NOV 6 · 60 × 10": the other gym's last session, shown only while this
+// gym has no history for the exercise. Reference text, never a prefill.
+function otherGymReferenceText(reference: OtherGymReference): string {
+  const date = formatWorkoutDate(reference.date, { month: "short", day: "numeric" }, "")
+  const where = GYM_LABELS[reference.gym].name.toUpperCase()
+  return `${where}${date ? ` ${date.toUpperCase()}` : ""} · ${reference.weight} × ${reference.reps}`
+}
+
+function OtherGymReferenceLine({ reference, compact }: { reference: OtherGymReference; compact?: boolean }) {
+  return (
+    <div
+      data-testid="other-gym-reference"
+      style={{
+        fontFamily: "var(--font-label)",
+        fontSize: compact ? "8.5px" : "9px",
+        fontWeight: 500,
+        letterSpacing: "0.14em",
+        color: "var(--ink-50)",
+        marginTop: compact ? "4px" : "6px",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      FIRST TIME HERE · {otherGymReferenceText(reference)}
+    </div>
+  )
+}
+
 function getExerciseLabel(name: string): string {
   const lower = name.trim().toLowerCase()
   if (lower === "leg extension (light)") {
@@ -400,6 +436,9 @@ const ExercisePage = memo(function ExercisePage({
   isRestDockOpen,
   restDockHeight,
 }: ExercisePageProps) {
+  // Read once per exercise name: history does not change mid-session in a way
+  // that matters here (this session's own sets are not in history yet).
+  const otherGymRef = useMemo(() => otherGymReference(exercise.name), [exercise.name])
   const exerciseCurrentSetIndex = exercise.sets.findIndex((set: any) => !set.completed)
   const activeSetIndex = exerciseCurrentSetIndex === -1 ? 0 : exerciseCurrentSetIndex
   const isExerciseComplete =
@@ -543,6 +582,7 @@ const ExercisePage = memo(function ExercisePage({
             </>
           )}
         </div>
+        {otherGymRef && <OtherGymReferenceLine reference={otherGymRef} />}
       </div>
 
       {/* Coach notes for this exercise — the one inserted slot in the Cover
@@ -3864,6 +3904,11 @@ export default function WorkoutSessionComponent({
 
         {/* Sets list */}
         <div style={{ flex: 1, overflowY: "auto", padding: "4px 16px 64px" }}>
+          {(() => {
+            // Same per-set history reads as the LAST column below, so no memo.
+            const reference = otherGymReference(lsExercise.name)
+            return reference ? <OtherGymReferenceLine reference={reference} compact /> : null
+          })()}
           {lsExercise.sets.map((set: any, setIndex: number) => {
             const setKey = set.id ?? `${lsExercise.id}-${setIndex}`
             const isCurrentSet = setIndex === lsActiveSetIndex
