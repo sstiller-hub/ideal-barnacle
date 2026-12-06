@@ -24,6 +24,7 @@ import {
   capeNoteForExercise,
   detectSessionGym,
   gymMovementKey,
+  otherGymReference,
   stripGymSuffix,
   toCapeName,
 } from "../lib/gym"
@@ -151,4 +152,51 @@ test("calibrated Cape card states the load difference", () => {
   const note = capeNoteForExercise("Seated Hip Abduction [Cape]", ctx)
   assert.equal(note?.kind, "reminder")
   assert.match(note?.detail ?? "", /26% lighter than SoWa/)
+})
+
+type RefSet = { weight: number | null; reps: number | null; completed: boolean }
+const done = (weight: number, reps: number): RefSet => ({ weight, reps, completed: true })
+const workout = (date: string, name: string, sets: RefSet[]) =>
+  ({
+    id: `${name}-${date}`,
+    name: "Upper 2",
+    date,
+    exercises: [{ id: name, name, targetSets: 3, targetReps: "10", restTime: 90, completed: true, sets }],
+    stats: { totalSets: 0, completedSets: 0, totalVolume: 0, totalReps: 0 },
+  }) as any
+
+test("first time at the Cape: SoWa's latest session is the reference, top set by weight", () => {
+  const history = [
+    workout("2026-11-06T21:41:04Z", "Overhead Cable Triceps Extension", [done(50, 11), done(55, 10), done(60, 10)]),
+    workout("2026-10-01T21:00:00Z", "Overhead Cable Triceps Extension", [done(40, 12)]),
+  ]
+  const ref = otherGymReference("Overhead Cable Triceps Extension [Cape]", history)
+  assert.deepEqual(ref, { gym: "sowa", weight: 60, reps: 10, date: "2026-11-06T21:41:04Z" })
+})
+
+test("no reference once the exercise has a logged set at this gym", () => {
+  const history = [
+    workout("2026-11-06T21:41:04Z", "Overhead Cable Triceps Extension", [done(60, 10)]),
+    workout("2026-10-30T20:50:38Z", "Overhead Cable Triceps Extension [Cape]", [done(55, 10)]),
+  ]
+  assert.equal(otherGymReference("Overhead Cable Triceps Extension [Cape]", history), null)
+})
+
+test("first time at SoWa: the Cape session is the reference", () => {
+  const history = [workout("2026-12-05T16:17:19Z", "Biceps Curl Machine [Cape]", [done(70, 9), done(70, 11)])]
+  const ref = otherGymReference("Biceps Curl Machine", history)
+  assert.deepEqual(ref, { gym: "bodystrong", weight: 70, reps: 11, date: "2026-12-05T16:17:19Z" })
+})
+
+test("no reference when neither gym has history, or only unfinished sets", () => {
+  assert.equal(otherGymReference("Single-Arm Cable Lateral Raise [Cape]", []), null)
+  const history = [
+    workout("2026-11-06T21:41:04Z", "Single-Arm Cable Lateral Raise", [{ weight: 15, reps: null, completed: false }]),
+  ]
+  assert.equal(otherGymReference("Single-Arm Cable Lateral Raise [Cape]", history), null)
+})
+
+test("an old exercise's history is not a reference for its replacement", () => {
+  const history = [workout("2026-11-29T16:03:09Z", "Technogym Delts Machine [Cape]", [done(40, 15)])]
+  assert.equal(otherGymReference("Single-Arm Cable Lateral Raise", history), null)
 })

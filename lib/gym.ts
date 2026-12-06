@@ -1,8 +1,14 @@
 import { supabase } from "@/lib/supabase"
 import type { CoachNote } from "@/lib/coach-notes"
 import type { WorkoutRoutine } from "@/lib/routine-storage"
-import { getExerciseHistory, getLatestPerformance } from "@/lib/workout-storage"
-import { isSetEligibleForStats } from "@/lib/set-validation"
+import {
+  getExerciseHistory,
+  getLatestPerformance,
+  getWorkoutHistory,
+  normalizeExerciseName,
+  type CompletedWorkout,
+} from "@/lib/workout-storage"
+import { isSetEligibleForStats, isValidNumber } from "@/lib/set-validation"
 
 /**
  * Two gyms, one program.
@@ -219,4 +225,61 @@ export function capeNoteForExercise(name: string, context: CapeContext): CoachNo
     detail,
     resolve_rule: { type: "manual" },
   }
+}
+
+export type OtherGymReference = {
+  /** The gym the reference session was done at. */
+  gym: Gym
+  /** Heaviest working set of that session (more reps breaks a weight tie). */
+  weight: number
+  reps: number
+  /** The session's date, as stored in workout history. */
+  date: string
+}
+
+/**
+ * For an exercise with no logged sets at the gym it is being done at, the most
+ * recent session of the same movement at the other gym. A reference to show,
+ * never a prefill: the two gyms' machines load differently, which is why their
+ * histories are kept apart in the first place.
+ *
+ * "No logged sets here" uses the same test as the set list's LAST line (a
+ * completed set with a weight and reps), so the reference appears exactly when
+ * LAST does not. Free-weight lifts share one name across gyms, so they always
+ * have history "here" when they have any, and never get a reference.
+ */
+export function otherGymReference(
+  name: string,
+  history: CompletedWorkout[] = getWorkoutHistory()
+): OtherGymReference | null {
+  const here = normalizeExerciseName(name)
+  const otherGym: Gym = isCapeName(name) ? "sowa" : "bodystrong"
+  const there = normalizeExerciseName(otherGym === "sowa" ? stripGymSuffix(name) : toCapeName(name))
+  if (here === there) return null
+
+  const loggedHere = history.some((workout) =>
+    workout.exercises?.some(
+      (exercise) =>
+        normalizeExerciseName(exercise.name) === here &&
+        exercise.sets?.some((set) => set.completed && isValidNumber(set.weight) && isValidNumber(set.reps))
+    )
+  )
+  if (loggedHere) return null
+
+  const byRecency = [...history].sort(
+    (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
+  )
+  for (const workout of byRecency) {
+    const exercise = workout.exercises?.find((ex) => normalizeExerciseName(ex.name) === there)
+    if (!exercise?.sets) continue
+    let top: { weight: number; reps: number } | null = null
+    for (const set of exercise.sets) {
+      if (!isSetEligibleForStats(set)) continue
+      const weight = set.weight as number
+      const reps = set.reps as number
+      if (!top || weight > top.weight || (weight === top.weight && reps > top.reps)) top = { weight, reps }
+    }
+    if (top) return { gym: otherGym, ...top, date: workout.date }
+  }
+  return null
 }
