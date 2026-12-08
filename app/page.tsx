@@ -28,6 +28,7 @@ import { GROWTH_V2_ROUTINES, GROWTH_V2_WEEKLY } from "@/lib/growth-v2-plan"
 import {
   getScheduledWorkoutForDate,
   removeScheduledWorkout,
+  runUpper1WednesdayMigration,
   setRestDay,
   setScheduledWorkout,
   type ScheduledWorkout,
@@ -315,6 +316,7 @@ export default function Home() {
   const canCompareWeekOverWeek = !isInProgressSessionInCurrentWeek
   useEffect(() => {
     runExerciseRenameMigration()
+    if (runUpper1WednesdayMigration()) window.dispatchEvent(new Event("schedule:updated"))
     const currentSession = getCurrentInProgressSession()
     setSession(currentSession)
     setPrExcludedNames(getPrExcludedExercises())
@@ -1344,15 +1346,15 @@ export default function Home() {
   }, [actualState, workoutForDate, workoutHistory, normalizeExerciseName])
 
   // Contextual rest-day summary. The Growth V2 plan rests on Sunday (end of the
-  // Mon–Sun week) and Wednesday (mid-week), so those two rest days get a recap:
-  // Sunday = "week in review" (the week is behind you), Wednesday = "week so
+  // Mon–Sun week) and Tuesday (mid-week), so those two rest days get a recap:
+  // Sunday = "week in review" (the week is behind you), Tuesday = "week so
   // far" (a mid-week check-in). All numbers come from local history, so this
   // works without auth.
   const weeklyReview = useMemo(() => {
     if (actualState !== "rest") return null
     const day = selectedDate.getDay()
     const variant: "review" | "midweek" | null =
-      day === 0 ? "review" : day === 3 ? "midweek" : null
+      day === 0 ? "review" : day === 2 ? "midweek" : null
     if (!variant) return null
 
     const { start, end } = getWeekRange(selectedDate)

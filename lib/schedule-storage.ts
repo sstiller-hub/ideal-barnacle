@@ -2,6 +2,8 @@
 import { GROWTH_V2_WEEKLY } from "@/lib/growth-v2-plan"
 
 const SCHEDULE_KEY = "workout_schedule"
+const UPPER1_WEDNESDAY_KEY = "upper1_wednesday_move_v1"
+const UPPER1_ROUTINE_ID = "growth-v2-upper-1"
 
 export type ScheduledWorkout = {
   routineId: string
@@ -145,4 +147,42 @@ export function setWeeklySchedule(next: Record<DayOfWeek, ScheduledWorkout | nul
   }
 
   localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule))
+}
+
+/**
+ * One-time move of Upper 1 from Tuesday to Wednesday in a stored schedule.
+ * "Reset to plan" and the weekly editor write a year of explicit days, so the
+ * new default alone would never reach them. For each upcoming Tuesday that
+ * still holds Upper 1, Upper 1 moves to the next day and Tuesday becomes rest —
+ * but only when that Wednesday is a rest day or unset, so a workout someone
+ * deliberately put on a Wednesday is left alone. Returns true if it changed
+ * anything.
+ */
+export function runUpper1WednesdayMigration(): boolean {
+  if (typeof window === "undefined") return false
+  if (localStorage.getItem(UPPER1_WEDNESDAY_KEY)) return false
+
+  const schedule = getSchedule()
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const todayKey = getDateKey(today)
+  let changed = false
+
+  for (const [key, entry] of Object.entries(schedule)) {
+    if (key < todayKey || entry?.routineId !== UPPER1_ROUTINE_ID) continue
+    const [y, m, d] = key.split("-").map(Number)
+    const date = new Date(y, m - 1, d)
+    if (date.getDay() !== 2) continue
+    const wednesday = new Date(date)
+    wednesday.setDate(date.getDate() + 1)
+    const wedKey = getDateKey(wednesday)
+    if (schedule[wedKey]) continue
+    schedule[wedKey] = entry
+    schedule[key] = null
+    changed = true
+  }
+
+  if (changed) localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule))
+  localStorage.setItem(UPPER1_WEDNESDAY_KEY, new Date().toISOString())
+  return changed
 }

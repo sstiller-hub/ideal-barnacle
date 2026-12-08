@@ -245,8 +245,8 @@ export const GROWTH_V2_ROUTINES: WorkoutRoutine[] = [
 export const GROWTH_V2_WEEKLY: Record<number, ScheduledWorkout | null> = {
   0: null, // Sun
   1: { routineId: "growth-v2-legs-1", routineName: "Legs 1 – Quad Dominant" }, // Mon
-  2: { routineId: "growth-v2-upper-1", routineName: "Upper 1 – Chest + Lats" }, // Tue
-  3: null, // Wed rest
+  2: null, // Tue rest
+  3: { routineId: "growth-v2-upper-1", routineName: "Upper 1 – Chest + Lats" }, // Wed
   4: { routineId: "growth-v2-legs-2", routineName: "Legs 2 – Glutes + Hamstrings" }, // Thu
   5: { routineId: "growth-v2-upper-2", routineName: "Upper 2 – Back Thickness + Chest" }, // Fri
   6: { routineId: "growth-v2-shoulders-arms", routineName: "Shoulders & Arms – Joint-Smart" }, // Sat
