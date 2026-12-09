@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   addSaturdayCableCrunch,
   applyOct27Swaps,
+  applyUpper1ShoulderFly,
   applyGrowthV2TemplateOps,
   dropRetiredCoreExercises,
   isRetiredCoreExercise,
@@ -363,4 +364,45 @@ test("Oct 27 swaps replace delts, dip, Bayesian and drop the rear delt cable fly
 
   // Idempotent.
   assert.equal(applyOct27Swaps(routines).changed, false)
+})
+
+test("Dec 9: Upper 1 swaps the cable lateral for the Technogym Shoulder Fly, Shoulders & Arms keeps it", () => {
+  const nowIso = "2026-12-01T00:00:00.000Z"
+  const lateral = { id: "sa-cable-lateral", name: "Single-Arm Cable Lateral Raise", type: "strength" as const, targetSets: 3, targetReps: "12-20" }
+  const stored = [
+    {
+      id: "growth-v2-upper-1",
+      name: "Upper 1 – Chest + Lats",
+      description: "",
+      estimatedTime: "",
+      category: "Growth v2",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      exercises: [
+        { id: "upper1-lat-pd", name: "Lat Pulldown", type: "strength" as const, targetSets: 3, targetReps: "8-12" },
+        { ...lateral },
+      ],
+    },
+    {
+      id: "growth-v2-shoulders-arms",
+      name: "Shoulders & Arms – Joint-Smart",
+      description: "",
+      estimatedTime: "",
+      category: "Growth v2",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      exercises: [{ ...lateral }],
+    },
+  ]
+
+  const { routines, changed } = applyUpper1ShoulderFly(stored)
+  assert.equal(changed, true)
+  const upper1 = routines.find((r) => r.id === "growth-v2-upper-1")!
+  assert.deepEqual(upper1.exercises.map((e) => e.id), ["upper1-lat-pd", "upper1-shoulder-fly"])
+  assert.equal(upper1.exercises[1].name, "Technogym Shoulder Fly")
+  assert.equal(upper1.exercises[1].targetSets, 3)
+  assert.deepEqual(routines.find((r) => r.id === "growth-v2-shoulders-arms")!.exercises.map((e) => e.id), ["sa-cable-lateral"])
+
+  // Idempotent.
+  assert.equal(applyUpper1ShoulderFly(routines).changed, false)
 })

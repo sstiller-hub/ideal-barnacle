@@ -20,6 +20,7 @@ const MIGRATION_KEY = "growth_v2_template_migration_v2"
 const CORE_DROP_KEY = "solidcore_core_drop_v1"
 const SATURDAY_CRUNCH_KEY = "saturday_cable_crunch_v1"
 const OCT27_SWAPS_KEY = "oct27_exercise_swaps_v1"
+const UPPER1_SHOULDER_FLY_KEY = "upper1_shoulder_fly_v1"
 const ROUTINES_KEY = "workout_routines_v2"
 
 /**
@@ -159,6 +160,19 @@ const OCT27_SWAP_OPS: typeof OPS = [
 ]
 
 /**
+ * Dec 9: Upper 1 swaps the single-arm cable lateral for the Technogym Shoulder
+ * Fly. Shoulders & Arms keeps the cable lateral. Runs after the Oct 27 swaps,
+ * which are what put the cable lateral into Upper 1 in the first place.
+ */
+const UPPER1_SHOULDER_FLY_OPS: typeof OPS = [
+  {
+    routineId: "growth-v2-upper-1",
+    routineName: "Upper 1 – Chest + Lats",
+    ops: [{ kind: "replace", removeId: "sa-cable-lateral", addId: "upper1-shoulder-fly" }],
+  },
+]
+
+/**
  * Slots that have since been retired from GROWTH_V2_ROUTINES but are still
  * referenced by the earlier, already-shipped passes. Keeping their definitions
  * here means an install that runs every pass in one go still replays history
@@ -285,6 +299,14 @@ export function applyOct27Swaps(routines: WorkoutRoutine[]): {
   return applyGrowthV2TemplateOps(routines, OCT27_SWAP_OPS)
 }
 
+/** Pure, exported for tests. Puts the Technogym Shoulder Fly into Upper 1. */
+export function applyUpper1ShoulderFly(routines: WorkoutRoutine[]): {
+  routines: WorkoutRoutine[]
+  changed: boolean
+} {
+  return applyGrowthV2TemplateOps(routines, UPPER1_SHOULDER_FLY_OPS)
+}
+
 export function runGrowthV2TemplateMigration(): void {
   if (typeof window === "undefined") return
 
@@ -295,7 +317,8 @@ export function runGrowthV2TemplateMigration(): void {
   const needsCoreDrop = !localStorage.getItem(CORE_DROP_KEY)
   const needsSaturdayCrunch = !localStorage.getItem(SATURDAY_CRUNCH_KEY)
   const needsOct27Swaps = !localStorage.getItem(OCT27_SWAPS_KEY)
-  if (!needsSlotOps && !needsCoreDrop && !needsSaturdayCrunch && !needsOct27Swaps) return
+  const needsUpper1ShoulderFly = !localStorage.getItem(UPPER1_SHOULDER_FLY_KEY)
+  if (!needsSlotOps && !needsCoreDrop && !needsSaturdayCrunch && !needsOct27Swaps && !needsUpper1ShoulderFly) return
 
   const raw = localStorage.getItem(ROUTINES_KEY)
   if (raw) {
@@ -330,6 +353,13 @@ export function runGrowthV2TemplateMigration(): void {
           changed = changed || result.changed
         }
 
+        // After the Oct 27 swaps, which add the slot this replaces.
+        if (needsUpper1ShoulderFly) {
+          const result = applyUpper1ShoulderFly(routines)
+          routines = result.routines
+          changed = changed || result.changed
+        }
+
         if (changed) localStorage.setItem(ROUTINES_KEY, JSON.stringify(routines))
       }
     } catch {
@@ -342,4 +372,5 @@ export function runGrowthV2TemplateMigration(): void {
   if (needsCoreDrop) localStorage.setItem(CORE_DROP_KEY, stamp)
   if (needsSaturdayCrunch) localStorage.setItem(SATURDAY_CRUNCH_KEY, stamp)
   if (needsOct27Swaps) localStorage.setItem(OCT27_SWAPS_KEY, stamp)
+  if (needsUpper1ShoulderFly) localStorage.setItem(UPPER1_SHOULDER_FLY_KEY, stamp)
 }
