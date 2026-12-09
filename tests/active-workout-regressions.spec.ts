@@ -14,7 +14,7 @@ const routine = {
   ],
 }
 
-const buildHistory = (weight: number, reps: number) => [
+const buildHistory = (weight: number, reps: number, bestSet?: { weight: number; reps: number }) => [
   {
     id: "hist-1",
     name: "Test Workout",
@@ -29,7 +29,7 @@ const buildHistory = (weight: number, reps: number) => [
         completed: true,
         sets: [
           { id: "hist-set-1", reps, weight, completed: true },
-          { id: "hist-set-2", reps, weight, completed: true },
+          { id: "hist-set-2", reps: bestSet?.reps ?? reps, weight: bestSet?.weight ?? weight, completed: true },
         ],
       },
     ],
@@ -230,8 +230,8 @@ test("shows PR chip in active workout set row", async ({ page }) => {
   await expect(page.getByText(/PR ·/)).toBeVisible()
 })
 
-test("shows RECOVERY chip when below last performance", async ({ page }) => {
-  await seedBaseStorage(page, { history: buildHistory(100, 8) })
+test("lighter than last shows the reps that still beat last time's volume", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8, { weight: 110, reps: 10 }) })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
   const weightInput = page.locator('input[type=\"number\"]').nth(0)
@@ -239,7 +239,55 @@ test("shows RECOVERY chip when below last performance", async ({ page }) => {
   await weightInput.fill("90")
   await repsInput.fill("8")
 
+  // 100 × 8 = 800; at 90 lb it takes 9 reps (810) to out-lift it.
+  // The all-time best set is 110 × 10 = 1,100: 13 reps at 90 lb.
+  await expect(page.getByTestId("lighter-target")).toHaveText("9 REPS BEATS LAST · 13 PR")
+  await page.getByTestId("lighter-target").click()
+  await expect(repsInput).toHaveValue("9")
+  await expect(page.getByText("+10 LB VOL")).toBeVisible()
+})
+
+test("lighter set that out-lifts last time gets a volume chip, not RECOVERY", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8, { weight: 110, reps: 10 }) })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  await page.locator('input[type="number"]').nth(0).fill("80")
+  await page.locator('input[type="number"]').nth(1).fill("11")
+
+  await expect(page.getByText("+80 LB VOL")).toBeVisible()
+  await expect(page.getByText("RECOVERY")).toHaveCount(0)
+})
+
+test("GO LIGHTER drops 5 lb and fills reps that beat last time's volume", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8, { weight: 110, reps: 10 }) })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  const weightInput = page.locator('input[type="number"]').nth(0)
+  const repsInput = page.locator('input[type="number"]').nth(1)
+  await weightInput.fill("100")
+  await repsInput.fill("8")
+
+  await page.getByTestId("go-lighter").click()
+  await expect(weightInput).toHaveValue("95")
+  await expect(repsInput).toHaveValue("9")
+  await page.getByTestId("go-lighter").click()
+  await expect(weightInput).toHaveValue("90")
+  await expect(repsInput).toHaveValue("9")
+  await page.getByTestId("go-lighter").click()
+  await expect(weightInput).toHaveValue("85")
+  await expect(repsInput).toHaveValue("10")
+})
+
+test("shows RECOVERY chip when below last performance with no volume target", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8) })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  // 30 lb would need 27 reps to beat 800 — past the cap, so no target.
+  await page.locator('input[type="number"]').nth(0).fill("30")
+  await page.locator('input[type="number"]').nth(1).fill("8")
+
   await expect(page.getByText("RECOVERY")).toBeVisible()
+  await expect(page.getByTestId("lighter-target")).toHaveCount(0)
 })
 
 // The ledger redesign expresses set state through ink + the left state-edge only;

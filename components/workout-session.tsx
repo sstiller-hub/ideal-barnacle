@@ -27,6 +27,7 @@ import {
   REP_MAX,
   REP_MIN,
 } from "@/lib/set-validation"
+import { dropWeightPlan, lighterSetTarget } from "@/lib/volume-target"
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
 import { supabase } from "@/lib/supabase"
 import { isWarmupExercise } from "@/lib/exercise-heuristics"
@@ -149,6 +150,25 @@ function formatVolumeK(value: number): string {
   return `${abs}`
 }
 
+// Past ~20 reps a lighter set stops being the same lift, so the "go lighter"
+// helper never asks for more than this.
+const LIGHTER_SET_REP_CAP = 20
+
+const lighterChipStyle: React.CSSProperties = {
+  fontFamily: "var(--font-label)",
+  fontSize: "8.5px",
+  fontWeight: 600,
+  letterSpacing: "0.1em",
+  fontVariantNumeric: "tabular-nums",
+  padding: "3px 7px",
+  borderRadius: "999px",
+  border: "none",
+  background: "var(--ink-12)",
+  boxShadow: "inset 0 0 0 0.5px var(--ink-15)",
+  touchAction: "manipulation",
+  cursor: "pointer",
+}
+
 // Map the existing getSetComparison result onto DeltaChip props (§A4 table).
 // Returns null when there is no chip to show (no-history or missing data).
 function setComparisonToChip(
@@ -167,6 +187,11 @@ function setComparisonToChip(
       const repsDelta = set.reps - last.reps
       const value = weightDelta > 0 ? `+${weightDelta} LB` : `+${repsDelta} ${plural(repsDelta, "REP", "REPS")}`
       return { tone: "good", arrow: "up", value }
+    }
+    case "volume": {
+      if (!last) return null
+      const volumeDelta = Math.round(set.weight * set.reps - last.weight * last.reps)
+      return { tone: "good", arrow: "up", value: `+${volumeDelta} LB VOL` }
     }
     case "matched":
       return { tone: "neutral", value: "MATCHED" }
@@ -244,6 +269,12 @@ function getSetComparison(
 
   if (set.weight === last.weight && set.reps === last.reps) {
     return { status: "matched", message: "Matched last time" }
+  }
+
+  // Lighter but more total weight moved than last time's set: still a win.
+  const volumeDelta = volume - last.weight * last.reps
+  if (volumeDelta > 1e-9) {
+    return { status: "volume", message: `+${Math.round(volumeDelta)} lb volume` }
   }
 
   return { status: "recovery", message: "Recovery set" }
@@ -367,7 +398,13 @@ type ExercisePageProps = {
   maxSetVolumeByExercise: Map<string, number>
   updateExerciseMachineSetting: (exerciseIndex: number, field: "seat", value: string) => void
   handleTogglePlateCalc: () => void
-  updateSetDataForExercise: (exerciseIndex: number, setIndex: number, field: "reps" | "weight", value: number | null) => void
+  updateSetDataForExercise: (
+    exerciseIndex: number,
+    setIndex: number,
+    field: "reps" | "weight",
+    value: number | null,
+    also?: Partial<Record<"reps" | "weight", number | null>>,
+  ) => void
   handleSetFieldFocus: (setId: string, field: "reps" | "weight") => void
   handleSetFieldBlur: (setId: string, field: "reps" | "weight") => void
   handleInputAutoSelect: (event: React.FocusEvent<HTMLInputElement>) => void
@@ -615,6 +652,21 @@ const ExercisePage = memo(function ExercisePage({
             isActiveExercise && typeof set.weight === "number" && typeof set.reps === "number"
               ? setComparisonToChip(comparison, set, lastSet)
               : null
+          // Going lighter than last time: how many reps still out-lift it.
+          const canGoLighter = isCurrentSet && !set.completed && Boolean(lastSet)
+          const lighterTarget = canGoLighter
+            ? lighterSetTarget(
+                set.weight,
+                lastSet,
+                maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0,
+                LIGHTER_SET_REP_CAP,
+              )
+            : null
+          const lighterPlan =
+            canGoLighter && lastSet ? dropWeightPlan(set.weight, lastSet, LIGHTER_SET_REP_CAP) : null
+          const showLighterTarget =
+            lighterTarget !== null &&
+            !(typeof set.reps === "number" && set.reps >= lighterTarget.repsToBeatLast)
           const plates =
             typeof set.weight === "number"
               ? calculatePlates(
@@ -927,9 +979,44 @@ const ExercisePage = memo(function ExercisePage({
                     >
                       LAST {lastSet.weight} × {lastSet.reps}
                     </span>
-                    {chip && (
-                      <DeltaChip size="sm" tone={chip.tone} arrow={chip.arrow} value={chip.value} />
+                    {showLighterTarget && lighterTarget ? (
+                      <button
+                        type="button"
+                        data-testid="lighter-target"
+                        onClick={() => {
+                          haptic("tap")
+                          setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
+                          void updateSetDataForExercise(exerciseIndex, setIndex, "reps", lighterTarget.repsToBeatLast)
+                        }}
+                        aria-label={`Set reps to ${lighterTarget.repsToBeatLast}, enough to beat last time's volume`}
+                        style={{
+                          ...lighterChipStyle,
+                          color: "var(--ink-85)",
+                        }}
+                      >
+                        {lighterTarget.repsToBeatLast} {plural(lighterTarget.repsToBeatLast, "REP", "REPS")} BEATS LAST
+                        {lighterTarget.repsForPr ? ` · ${lighterTarget.repsForPr} PR` : ""}
+                      </button>
+                    ) : (
+                      chip && <DeltaChip size="sm" tone={chip.tone} arrow={chip.arrow} value={chip.value} />
                     )}
+                    {lighterPlan ? (
+                      <button
+                        type="button"
+                        data-testid="go-lighter"
+                        onClick={() => {
+                          haptic("tap")
+                          setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
+                          void updateSetDataForExercise(exerciseIndex, setIndex, "weight", lighterPlan.weight, {
+                            reps: lighterPlan.reps,
+                          })
+                        }}
+                        aria-label={`Go lighter: ${lighterPlan.weight} lb for ${lighterPlan.reps} reps still beats last time's volume`}
+                        style={{ ...lighterChipStyle, marginLeft: "auto", color: "var(--ink-50)" }}
+                      >
+                        GO LIGHTER −5
+                      </button>
+                    ) : null}
                   </>
                 ) : null}
               </div>
@@ -2647,7 +2734,10 @@ export default function WorkoutSessionComponent({
     exerciseIndex: number,
     setIndex: number,
     field: "reps" | "weight",
-    value: number | null
+    value: number | null,
+    // Other fields to change in the same update (one state write, so a
+    // weight + reps change never races on a stale copy of the sets).
+    also?: Partial<Record<"reps" | "weight", number | null>>,
   ) => {
     if (!session) return
     const workoutId = session.workoutId
@@ -2665,6 +2755,7 @@ export default function WorkoutSessionComponent({
 
         const newSet = {
           ...set,
+          ...also,
           [field]: value,
         }
 
@@ -3591,8 +3682,13 @@ export default function WorkoutSessionComponent({
     [],
   )
   const stableUpdateSetData = useCallback(
-    (i: number, s: number, f: "reps" | "weight", v: number | null) =>
-      exercisePageHandlersRef.current.updateSetDataForExercise(i, s, f, v),
+    (
+      i: number,
+      s: number,
+      f: "reps" | "weight",
+      v: number | null,
+      also?: Partial<Record<"reps" | "weight", number | null>>,
+    ) => exercisePageHandlersRef.current.updateSetDataForExercise(i, s, f, v, also),
     [],
   )
   const stableSetFieldFocus = useCallback(
