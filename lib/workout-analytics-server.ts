@@ -8,6 +8,7 @@ import {
 } from "@/lib/workout-analytics"
 import {
   buildStallAlertContent,
+  weightStepFromSessions,
   detectProgressStall,
   type DeloadRange,
   type ExerciseSessionInput,
@@ -388,10 +389,16 @@ async function generateProgressStallAlerts(params: {
     const sessions = sessionsByExercise.get(exercise.exercise_id)
     if (!sessions) return
 
-    const result = detectProgressStall(Array.from(sessions.values()), { deloadRanges })
+    const sessionList = Array.from(sessions.values())
+    const result = detectProgressStall(sessionList, { deloadRanges })
     if (!result) return
 
-    const content = buildStallAlertContent(exercise.exercise_id, exercise.name, result)
+    const content = buildStallAlertContent(
+      exercise.exercise_id,
+      exercise.name,
+      result,
+      weightStepFromSessions(sessionList),
+    )
     candidates.push({
       stalledSessions: result.stalledSessions,
       row: {

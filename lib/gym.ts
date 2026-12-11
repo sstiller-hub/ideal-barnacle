@@ -9,6 +9,8 @@ import {
   type CompletedWorkout,
 } from "@/lib/workout-storage"
 import { isSetEligibleForStats, isValidNumber } from "@/lib/set-validation"
+import { getWeightStepForExercise } from "@/lib/exercise-weight-step"
+import { roundToStep } from "@/lib/weight-step"
 
 /**
  * Two gyms, one program.
@@ -154,10 +156,6 @@ function latestTopWeight(name: string): number | null {
   return weights.length > 0 ? Math.max(...weights) : null
 }
 
-function roundToFive(weight: number): number {
-  return Math.max(0, Math.round(weight / 5) * 5)
-}
-
 /**
  * The routine as it runs at BodyStrong. Machine exercises take their Cape
  * name; the first time one is done there, its starting weight is the SoWa
@@ -178,7 +176,10 @@ export function buildCapeRoutine(routine: WorkoutRoutine, context: CapeContext):
       const sowaWeight = latestTopWeight(sowaName)
       if (sowaWeight === null) return capeExercise
       const ratio = context.calibration.get(gymMovementKey(sowaName))?.ratio ?? 1
-      return { ...capeExercise, targetWeight: roundToFive(sowaWeight * ratio) }
+      // Round to a weight the Cape machine can actually be set to.
+      const variant = context.variants.get(gymMovementKey(sowaName))
+      const { step } = getWeightStepForExercise(capeName, variant?.notes)
+      return { ...capeExercise, targetWeight: roundToStep(sowaWeight * ratio, step) }
     }),
   }
 }
