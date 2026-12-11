@@ -198,6 +198,20 @@ export async function identifyEquipment(file: File, exerciseName: string): Promi
   return body.data as EquipmentSuggestion
 }
 
+/**
+ * True when the equipment is loaded from a pin-selected weight stack (a
+ * selectorized machine or cable column), so plate math doesn't apply.
+ */
+export function usesWeightStack(
+  record: Pick<EquipmentRecord, "equipment_type" | "notes"> | null | undefined,
+): boolean {
+  if (!record) return false
+  const type = record.equipment_type?.toLowerCase().trim() ?? ""
+  if (type === "selectorized machine" || type === "cable") return true
+  if (type === "plate-loaded machine" || type === "free weight" || type === "smith machine") return false
+  return /\b(weight|pin|selector)\s*stack\b|\bstack\b.*\bincrements?\b/i.test(record.notes ?? "")
+}
+
 export function describeEquipment(record: Pick<EquipmentRecord, "equipment_name" | "brand">): string {
   const name = record.equipment_name.trim()
   const brand = record.brand?.trim()

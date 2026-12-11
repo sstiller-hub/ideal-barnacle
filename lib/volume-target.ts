@@ -1,3 +1,5 @@
+import { stepBelow } from "./weight-step"
+
 // Rep targets for a lighter set that still out-lifts a heavier one.
 // Volume is weight × reps, so dropping the load can still beat last time (or
 // the all-time best set) as long as enough reps go with it.
@@ -38,9 +40,11 @@ export function lighterSetTarget(
 }
 
 /**
- * The "I need to go lighter" step: drop `step` lb from the current weight (or
- * from last time's) and pick the reps that still beat last time's volume.
- * Returns null when the drop would need more reps than `maxReps`.
+ * The "I need to go lighter" step: the next weight the equipment can be set to
+ * below the current weight (or last time's), with the reps that still beat
+ * last time's volume. `step` is the equipment's increment, so a 10 lb stack at
+ * 105 drops to 100, not 95. Returns null when the drop would need more reps
+ * than `maxReps`.
  */
 export function dropWeightPlan(
   currentWeight: number | null | undefined,
@@ -49,7 +53,7 @@ export function dropWeightPlan(
   step = 5,
 ): { weight: number; reps: number } | null {
   const from = typeof currentWeight === "number" && currentWeight > 0 ? currentWeight : last.weight
-  const weight = Math.round((from - step) * 100) / 100
+  const weight = stepBelow(from, step)
   if (!(weight > 0)) return null
   const reps = repsToBeatVolume(last.weight * last.reps, weight)
   if (reps === null || reps > maxReps) return null

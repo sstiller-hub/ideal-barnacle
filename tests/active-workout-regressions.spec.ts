@@ -278,6 +278,72 @@ test("GO LIGHTER drops 5 lb and fills reps that beat last time's volume", async 
   await expect(repsInput).toHaveValue("10")
 })
 
+// A 10 lb weight stack can't be set to 95: once every logged weight is a
+// multiple of 10, GO LIGHTER drops by 10.
+test("GO LIGHTER follows the equipment's 10 lb step learned from the log", async ({ page }) => {
+  // Newest first, as history is stored: last time was 100 × 8.
+  const history = [100, 90, 80].map((weight, index) => ({
+    ...buildHistory(weight, 8)[0],
+    id: `hist-step-${index}`,
+    date: new Date(Date.now() - (index + 1) * 86400000).toISOString(),
+  }))
+  await seedBaseStorage(page, { history })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
+  const weightInput = page.locator('input[type="number"]').nth(0)
+  const repsInput = page.locator('input[type="number"]').nth(1)
+  await weightInput.fill("100")
+  await repsInput.fill("8")
+
+  await expect(page.getByTestId("go-lighter")).toHaveText("GO LIGHTER · 90")
+  await page.getByTestId("go-lighter").click()
+  await expect(weightInput).toHaveValue("90")
+  await expect(repsInput).toHaveValue("9")
+})
+
+test("picking a step on the STEP chip changes GO LIGHTER", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8) })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±5")
+  await page.getByTestId("weight-step-chip").locator("select").selectOption("10")
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
+
+  await page.locator('input[type="number"]').nth(0).fill("100")
+  await page.locator('input[type="number"]').nth(1).fill("8")
+  await expect(page.getByTestId("go-lighter")).toHaveText("GO LIGHTER · 90")
+})
+
+test("a weight-stack machine has no Plates chip and uses the photo's step", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8) })
+  // After the base seed, which clears storage first.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "akt_exercise_equipment_v1",
+      JSON.stringify([
+        {
+          id: "equip-1",
+          exercise_name: "overhand row",
+          equipment_name: "Seated Row",
+          brand: null,
+          equipment_type: "selectorized machine",
+          notes: "Weight stack in 10 lb increments",
+          scope: "standing",
+          valid_on: null,
+          created_at: new Date().toISOString(),
+        },
+      ]),
+    )
+  })
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
+  // Row is the stack machine; the bench page next to it still has Plates.
+  await expect(page.getByTestId("exercise-page").first().getByTestId("plates-chip")).toHaveCount(0)
+  await expect(page.getByTestId("exercise-page").nth(1).getByTestId("plates-chip")).toHaveCount(1)
+})
+
 test("shows RECOVERY chip when below last performance with no volume target", async ({ page }) => {
   await seedBaseStorage(page, { history: buildHistory(100, 8) })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
