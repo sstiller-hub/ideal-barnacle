@@ -1,4 +1,5 @@
 import { plural } from "./utils"
+import { DEFAULT_WEIGHT_STEP, inferWeightStep } from "./weight-step"
 
 export type StallSetInput = {
   reps: number | null
@@ -247,7 +248,9 @@ export type StallAlertContent = {
 export function buildStallAlertContent(
   exerciseId: string,
   exerciseName: string,
-  result: StallResult
+  result: StallResult,
+  /** The equipment's weight step (10 on a 10 lb stack). */
+  weightStep: number = DEFAULT_WEIGHT_STEP
 ): StallAlertContent {
   const best = formatTopSet(result.bestWeight, result.bestReps, result.metric)
   const latest = formatTopSet(result.latestWeight, result.latestReps, result.metric)
@@ -272,7 +275,7 @@ export function buildStallAlertContent(
     action:
       result.metric === "reps"
         ? `Next time: aim for ${nextTarget}.`
-        : `Next time: aim for ${nextTarget}, or add 5 lb and take fewer reps.`,
+        : `Next time: aim for ${nextTarget}, or add ${weightStep} lb and take fewer reps.`,
     context: buildContext(exerciseId, result),
   }
 }
@@ -291,4 +294,9 @@ function buildContext(exerciseId: string, result: StallResult): Record<string, u
     latest_reps: result.latestReps,
     latest_at: result.latestAt,
   }
+}
+
+/** The weight step the logged sessions imply, or the 5 lb default. */
+export function weightStepFromSessions(sessions: ExerciseSessionInput[]): number {
+  return inferWeightStep(sessions.flatMap((session) => session.sets.map((set) => set.weight))) ?? DEFAULT_WEIGHT_STEP
 }

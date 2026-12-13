@@ -34,9 +34,22 @@ const LABEL_STYLE = {
  * suggestion → the user confirms (or edits) it and picks "Keep using" or
  * "Today only". Nothing is saved without that confirmation.
  */
-export function EquipmentChip({ exerciseName }: { exerciseName: string }) {
+export function EquipmentChip({
+  exerciseName,
+  onActiveChange,
+}: {
+  exerciseName: string
+  /** Told whenever the equipment in effect changes (load or new photo). */
+  onActiveChange?: (record: EquipmentRecord | null) => void
+}) {
   const [active, setActive] = useState<EquipmentRecord | null>(() => getCachedEquipment(exerciseName))
   const [open, setOpen] = useState(false)
+  const onActiveChangeRef = useRef(onActiveChange)
+  onActiveChangeRef.current = onActiveChange
+
+  useEffect(() => {
+    onActiveChangeRef.current?.(active)
+  }, [active])
 
   useEffect(() => {
     let cancelled = false

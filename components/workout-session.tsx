@@ -28,6 +28,8 @@ import {
   REP_MIN,
 } from "@/lib/set-validation"
 import { dropWeightPlan, lighterSetTarget } from "@/lib/volume-target"
+import { WEIGHT_STEP_CHOICES, roundToStep, saveWeightStep, type WeightStep } from "@/lib/weight-step"
+import { getWeightStepForExercise } from "@/lib/exercise-weight-step"
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
 import { supabase } from "@/lib/supabase"
 import { isWarmupExercise } from "@/lib/exercise-heuristics"
@@ -95,7 +97,7 @@ import { plural } from "@/lib/utils"
 import { haptic, playRestChime, primeRestChime } from "@/lib/session-feedback"
 import { CoachNoteList } from "@/components/coach-note-card"
 import { EquipmentChip } from "@/components/equipment-capture"
-import { describeEquipment, getCachedEquipment } from "@/lib/equipment"
+import { describeEquipment, getCachedEquipment, usesWeightStack, type EquipmentRecord } from "@/lib/equipment"
 import { useCoachNotes } from "@/hooks/useCoachNotes"
 import type { CoachNote } from "@/lib/coach-notes"
 
@@ -167,6 +169,55 @@ const lighterChipStyle: React.CSSProperties = {
   boxShadow: "inset 0 0 0 0.5px var(--ink-15)",
   touchAction: "manipulation",
   cursor: "pointer",
+}
+
+// The equipment's weight step as a chip: "±10". A native select, so picking
+// one is the system wheel on iOS. "Auto" goes back to the photo / history /
+// 5 lb default.
+function WeightStepChip({
+  exerciseName,
+  weightStep,
+  onChange,
+}: {
+  exerciseName: string
+  weightStep: WeightStep
+  onChange: (step: number | null) => void
+}) {
+  const auto = weightStep.source !== "set"
+  const choices: number[] = [...WEIGHT_STEP_CHOICES]
+  if (!choices.includes(weightStep.step)) choices.push(weightStep.step)
+  choices.sort((a, b) => a - b)
+  const autoLabel =
+    weightStep.source === "photo"
+      ? "from photo"
+      : weightStep.source === "history"
+        ? "from your log"
+        : "default"
+  return (
+    <label
+      className="ios-chip transition-colors duration-150"
+      style={{ position: "relative", padding: "5px 10px", fontSize: "13px", fontVariantNumeric: "tabular-nums" }}
+      data-testid="weight-step-chip"
+    >
+      <span data-testid="weight-step-value">±{weightStep.step}</span>
+      <select
+        aria-label={`Weight step for ${exerciseName}: ${weightStep.step} lb${auto ? `, automatic (${autoLabel})` : ""}`}
+        value={auto ? "auto" : String(weightStep.step)}
+        onChange={(event) => {
+          const value = event.target.value
+          onChange(value === "auto" ? null : Number(value))
+        }}
+        style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer" }}
+      >
+        <option value="auto">Auto ({auto ? `${weightStep.step} lb, ${autoLabel}` : "photo or log"})</option>
+        {choices.map((step) => (
+          <option key={step} value={String(step)}>
+            {step} lb steps
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 }
 
 // Map the existing getSetComparison result onto DeltaChip props (§A4 table).
@@ -353,6 +404,7 @@ function getRecentPerformanceSnapshots(
 
 function applyProgressiveOverload(
   snapshots: Array<{ reps: number; weight: number }>,
+  weightStep: number,
 ): { reps: number | null; weight: number | null; mode: "reps" | "weight" | null } {
   const latest = snapshots[0]
   if (!latest) return { reps: null, weight: null, mode: null }
@@ -366,11 +418,13 @@ function applyProgressiveOverload(
   const repsStable = chronological.every((set) => set.reps === chronological[0].reps)
   const weightStable = chronological.every((set) => Math.abs(set.weight - chronological[0].weight) <= 0.5)
 
-  const weightPattern = repsStable && weightSteps.every((step) => Math.abs(step - 5) <= 0.5)
+  // Adding one equipment step each session (5 lb on most machines, 10 on a
+  // 10 lb stack): keep going by that same step.
+  const weightPattern = repsStable && weightSteps.every((step) => Math.abs(step - weightStep) <= 0.5)
   const repsPattern = weightStable && repSteps.every((step) => step === 1)
 
   if (weightPattern) {
-    return { reps: latest.reps, weight: Math.max(0, latest.weight + 5), mode: "weight" }
+    return { reps: latest.reps, weight: Math.max(0, latest.weight + weightStep), mode: "weight" }
   }
 
   if (repsPattern) {
@@ -476,6 +530,17 @@ const ExercisePage = memo(function ExercisePage({
   // Read once per exercise name: history does not change mid-session in a way
   // that matters here (this session's own sets are not in history yet).
   const otherGymRef = useMemo(() => otherGymReference(exercise.name), [exercise.name])
+  // The equipment in effect (kept current by the equipment chip) and its
+  // weight step. The version bumps when the user picks a step so it re-reads.
+  const [equipment, setEquipment] = useState<EquipmentRecord | null>(() => getCachedEquipment(exercise.name))
+  const [weightStepVersion, setWeightStepVersion] = useState(0)
+  const weightStep = useMemo(
+    () => getWeightStepForExercise(exercise.name),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exercise.name, weightStepVersion, equipment?.id],
+  )
+  // A pin-selected stack has no plates to count: no Plates chip or panel.
+  const isWeightStack = usesWeightStack(equipment)
   const exerciseCurrentSetIndex = exercise.sets.findIndex((set: any) => !set.completed)
   const activeSetIndex = exerciseCurrentSetIndex === -1 ? 0 : exerciseCurrentSetIndex
   const isExerciseComplete =
@@ -520,7 +585,19 @@ const ExercisePage = memo(function ExercisePage({
             EXERCISE {exerciseIndex + 1} OF {exercisesCount}
           </div>
           <div className="flex items-center gap-2">
-            {exerciseIndex === currentExerciseIndex && <EquipmentChip exerciseName={exercise.name} />}
+            {exerciseIndex === currentExerciseIndex && (
+              <EquipmentChip exerciseName={exercise.name} onActiveChange={setEquipment} />
+            )}
+            {exerciseIndex === currentExerciseIndex && (
+              <WeightStepChip
+                exerciseName={exercise.name}
+                weightStep={weightStep}
+                onChange={(step) => {
+                  saveWeightStep(exercise.name, step)
+                  setWeightStepVersion((version) => version + 1)
+                }}
+              />
+            )}
             {exerciseIndex === currentExerciseIndex && isMachineExercise(exercise.name) && (
               <input
                 type="number"
@@ -541,19 +618,22 @@ const ExercisePage = memo(function ExercisePage({
             )}
             {/* Plates is a chip, not a bordered label button — it toggles a
                 panel, which is exactly what an iOS filter chip does. */}
-            <button
-              onClick={() => {
-                if (exerciseIndex !== currentExerciseIndex) return
-                handleTogglePlateCalc()
-              }}
-              className="tap-target ios-chip transition-colors duration-150"
-              data-open={showPlateCalc}
-              aria-pressed={showPlateCalc}
-              style={{ padding: "5px 10px", fontSize: "13px" }}
-              type="button"
-            >
-              Plates
-            </button>
+            {!isWeightStack && (
+              <button
+                onClick={() => {
+                  if (exerciseIndex !== currentExerciseIndex) return
+                  handleTogglePlateCalc()
+                }}
+                className="tap-target ios-chip transition-colors duration-150"
+                data-open={showPlateCalc}
+                aria-pressed={showPlateCalc}
+                style={{ padding: "5px 10px", fontSize: "13px" }}
+                type="button"
+                data-testid="plates-chip"
+              >
+                Plates
+              </button>
+            )}
           </div>
         </div>
 
@@ -663,7 +743,7 @@ const ExercisePage = memo(function ExercisePage({
               )
             : null
           const lighterPlan =
-            canGoLighter && lastSet ? dropWeightPlan(set.weight, lastSet, LIGHTER_SET_REP_CAP) : null
+            canGoLighter && lastSet ? dropWeightPlan(set.weight, lastSet, LIGHTER_SET_REP_CAP, weightStep.step) : null
           const showLighterTarget =
             lighterTarget !== null &&
             !(typeof set.reps === "number" && set.reps >= lighterTarget.repsToBeatLast)
@@ -1014,14 +1094,14 @@ const ExercisePage = memo(function ExercisePage({
                         aria-label={`Go lighter: ${lighterPlan.weight} lb for ${lighterPlan.reps} reps still beats last time's volume`}
                         style={{ ...lighterChipStyle, marginLeft: "auto", color: "var(--ink-50)" }}
                       >
-                        GO LIGHTER −5
+                        GO LIGHTER · {lighterPlan.weight}
                       </button>
                     ) : null}
                   </>
                 ) : null}
               </div>
 
-              {showPlateCalc && isPlateSetActive && (
+              {showPlateCalc && isPlateSetActive && !isWeightStack && (
                 <div style={{ marginTop: isCompactSets ? "8px" : "12px" }}>
                   <div className={`flex items-center gap-2 ${isCompactSets ? "mb-2" : "mb-3"}`}>
                     <button
@@ -1784,6 +1864,7 @@ export default function WorkoutSessionComponent({
                 .filter((reps: any) => typeof reps === "number")
             )
         )
+        const weightStep = getWeightStepForExercise(exercise.name).step
         const baseDefaults = getDefaultSetValues({
           sets: [],
           targetReps,
@@ -1791,7 +1872,10 @@ export default function WorkoutSessionComponent({
         })
         const progressiveDefaults =
           progressiveAutofillEnabled && !isWarmup
-            ? applyProgressiveOverload(getRecentPerformanceSnapshots(exercise.name, normalizedHistory, 3))
+            ? applyProgressiveOverload(
+                getRecentPerformanceSnapshots(exercise.name, normalizedHistory, 3),
+                weightStep,
+              )
             : { reps: null, weight: null, mode: null }
         const defaults = {
           reps: progressiveDefaults.reps ?? baseDefaults.reps,
@@ -1866,11 +1950,12 @@ export default function WorkoutSessionComponent({
                 const lastSet = getMostRecentCompletedSetPerformance(exercise.name, setIndex, session?.id)
                 const nextReps = lastSet?.reps ?? defaults.reps
                 const rawWeight = lastSet?.weight ?? defaults.weight
-                // Deload: scale weight to 72.5% of working weight, rounded to nearest 5 lbs.
-                // Only applied when there is an actual previous weight to scale from.
+                // Deload: scale weight to 72.5% of working weight, rounded to a
+                // weight the equipment can be set to. Only applied when there is
+                // an actual previous weight to scale from.
                 const nextWeight =
                   isDeload && rawWeight
-                    ? Math.round((rawWeight * 0.725) / 5) * 5
+                    ? roundToStep(rawWeight * 0.725, weightStep)
                     : rawWeight
                 const flagsResult = getSetFlags({
                   reps: nextReps,
