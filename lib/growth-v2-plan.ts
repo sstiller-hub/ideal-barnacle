@@ -84,13 +84,15 @@ export const GROWTH_V2_ROUTINES: WorkoutRoutine[] = [
         targetSets: 3,
         targetReps: "10-12",
       }),
+      // Own slot id, not the Shoulders & Arms cable lateral: a different
+      // machine, so it keeps its own history and progression.
       ex({
-        id: "sa-cable-lateral",
-        name: "Single-Arm Cable Lateral Raise",
+        id: "upper1-shoulder-fly",
+        name: "Technogym Shoulder Fly",
         type: "strength",
         targetSets: 3,
         targetReps: "12-20",
-        notes: "Cable low, behind the body. Replaced the Technogym Delts Machine on Oct 27.",
+        notes: "Replaced the Single-Arm Cable Lateral Raise on Upper 1 on Dec 9.",
       }),
     ],
   },
@@ -177,7 +179,6 @@ export const GROWTH_V2_ROUTINES: WorkoutRoutine[] = [
       // Same slot id as the Shoulders & Arms entry on purpose: server-side PRs,
       // stall alerts and the rating views all group by workout_exercises.exercise_id,
       // so sharing the id keeps one unified history across both days.
-      // sa-cable-lateral is shared between Upper 1 and Shoulders & Arms the same way.
       ex({
         id: "sa-curl-machine",
         name: "Biceps Curl Machine",
