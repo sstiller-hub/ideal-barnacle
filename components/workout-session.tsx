@@ -28,6 +28,7 @@ import {
   REP_MIN,
 } from "@/lib/set-validation"
 import { dropWeightPlan, lighterSetTarget } from "@/lib/volume-target"
+import { withoutDeloadWorkouts } from "@/lib/deload-history"
 import { WEIGHT_STEP_CHOICES, roundToStep, saveWeightStep, type WeightStep } from "@/lib/weight-step"
 import { getWeightStepForExercise } from "@/lib/exercise-weight-step"
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
@@ -1845,7 +1846,9 @@ export default function WorkoutSessionComponent({
         const isWarmup = isWarmupExercise(exercise.name)
         const normalizeName = (name: string) => name.toLowerCase().trim().replace(/\s+/g, " ")
         const exerciseHistory = getExerciseHistory(exercise.name)
-        const normalizedHistory =
+        // Deload-week sessions are light by design: prefill reads from the
+        // last full-weight session instead.
+        const normalizedHistory = withoutDeloadWorkouts(
           exerciseHistory.length > 0
             ? exerciseHistory
             : getWorkoutHistory().filter((workout) =>
@@ -1853,6 +1856,7 @@ export default function WorkoutSessionComponent({
                   (ex: any) => normalizeName(ex.name) === normalizeName(exercise.name)
                 )
               )
+        )
 
         const historyReps = normalizedHistory.flatMap((workout) =>
           workout.exercises
@@ -3517,6 +3521,7 @@ export default function WorkoutSessionComponent({
       endedAt: completedAt,
       duration: durationSeconds,
       durationUnit: "seconds" as const,
+      ...(isDeload ? { deload: true } : {}),
       exercises: cleanedExercises.map((ex: any) => ({
         id: ex.id,
         name: ex.name,

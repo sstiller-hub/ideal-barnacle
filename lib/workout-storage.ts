@@ -39,6 +39,8 @@ export type CompletedWorkout = {
   duration?: number
   durationUnit?: "seconds" | "minutes"
   exercises: Exercise[]
+  /** Logged during a deload week: light by design, never "last time". */
+  deload?: boolean
   stats: {
     totalSets: number
     completedSets: number
@@ -54,6 +56,7 @@ import { savePRs } from "./pr-storage"
 import type { EvaluatedPR } from "./pr-types"
 import { isSetEligibleForStats, isValidNumber } from "./set-validation"
 import { formatExerciseName } from "./format-exercise-name"
+import { withoutDeloadWorkouts } from "./deload-history"
 
 function canonicalizeExerciseName(name: string): string {
   const normalized = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim()
@@ -206,6 +209,15 @@ export function getExerciseHistory(exerciseName: string): CompletedWorkout[] {
   return history.filter((workout) => workout.exercises.some((ex) => normalizeExerciseName(ex.name) === normalizedName))
 }
 
+/**
+ * The exercise's history with deload-week sessions left out, newest first:
+ * what "last time" means for prefill and comparisons. Falls back to the full
+ * history when the exercise has only been done during a deload.
+ */
+export function getFullWeightExerciseHistory(exerciseName: string): CompletedWorkout[] {
+  return withoutDeloadWorkouts(getExerciseHistory(exerciseName))
+}
+
 export function getExerciseIdForName(exerciseName: string): string | null {
   const history = getWorkoutHistory()
   const normalizedName = normalizeExerciseName(exerciseName)
@@ -218,7 +230,7 @@ export function getExerciseIdForName(exerciseName: string): string | null {
 }
 
 export function getLatestPerformance(exerciseName: string): Exercise | null {
-  const exerciseHistory = getExerciseHistory(exerciseName)
+  const exerciseHistory = getFullWeightExerciseHistory(exerciseName)
   if (exerciseHistory.length === 0) return null
 
   const latestWorkout = exerciseHistory[0]
@@ -396,7 +408,7 @@ export function getMostRecentSetPerformance(
   setIndex: number,
   excludeSessionId?: string,
 ): { weight: number; reps: number } | null {
-  const history = getWorkoutHistory()
+  const history = getFullWeightExerciseHistory(exerciseName)
   const normalizedName = normalizeExerciseName(exerciseName)
 
   for (const workout of history) {
@@ -430,7 +442,7 @@ export function getMostRecentCompletedSetPerformance(
   setIndex: number,
   excludeSessionId?: string,
 ): { weight: number; reps: number } | null {
-  const history = getWorkoutHistory()
+  const history = getFullWeightExerciseHistory(exerciseName)
   const normalizedName = normalizeExerciseName(exerciseName)
 
   for (const workout of history) {

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import { withoutDeloadWorkouts } from "./deload-history"
 import type { CoachNote } from "@/lib/coach-notes"
 import type { WorkoutRoutine } from "@/lib/routine-storage"
 import {
@@ -267,7 +268,11 @@ export function otherGymReference(
   )
   if (loggedHere) return null
 
-  const byRecency = [...history].sort(
+  // The other gym's last full-weight session, not a deload-week one.
+  const withExercise = history.filter((workout) =>
+    workout.exercises?.some((ex) => normalizeExerciseName(ex.name) === there)
+  )
+  const byRecency = withoutDeloadWorkouts(withExercise).sort(
     (a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
   )
   for (const workout of byRecency) {
