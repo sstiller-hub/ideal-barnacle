@@ -9,9 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { supabase } from "@/lib/supabase"
-
-const DELOAD_KEY = "deload_week"
-const DELOAD_ENDED_KEY = "deload_week_last_ended"
+import { DELOAD_ENDED_KEY, DELOAD_KEY, recordDeloadWindows } from "@/lib/deload-history"
 
 interface StoredDeload {
   id?: string       // Supabase row id, if synced
@@ -31,6 +29,7 @@ function getLocalDeload(): StoredDeload | null {
     if (new Date(d.endsAt) > now && new Date(d.startedAt) <= now) return d
     // Expired — save the end date for the post-deload banner, then clean up
     localStorage.setItem(DELOAD_ENDED_KEY, d.endsAt)
+    recordDeloadWindows([{ startedAt: d.startedAt, endsAt: d.endsAt }])
     localStorage.removeItem(DELOAD_KEY)
     return null
   } catch {
@@ -60,6 +59,28 @@ async function syncStartToSupabase(startedAt: string, endsAt: string): Promise<s
     return data?.id ?? null
   } catch {
     return null
+  }
+}
+
+/**
+ * Past deloads from Supabase, so sessions logged during them (on any device)
+ * are skipped when prefilling from "last time".
+ */
+async function pullDeloadHistoryFromSupabase(): Promise<void> {
+  try {
+    if (!supabase) return
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+    const { data, error } = await supabase
+      .from("deload_weeks")
+      .select("started_at, ends_at")
+      .eq("user_id", user.id)
+    if (error || !data) return
+    recordDeloadWindows(
+      data.map((row: any) => ({ startedAt: row.started_at, endsAt: row.ends_at }))
+    )
+  } catch {
+    // ignore — local history still applies
   }
 }
 
@@ -102,6 +123,10 @@ export function useDeloadWeek() {
   }, [])
 
   useEffect(() => {
+    void pullDeloadHistoryFromSupabase()
+  }, [])
+
+  useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") refresh()
     }
@@ -132,6 +157,7 @@ export function useDeloadWeek() {
 
     // Persist locally first — UI updates immediately
     setLocalDeload(stored)
+    recordDeloadWindows([stored])
     setDeload(stored)
 
     // Sync to Supabase in background
@@ -149,6 +175,7 @@ export function useDeloadWeek() {
    */
   const cancelDeload = useCallback(async () => {
     const current = deload
+    if (current) recordDeloadWindows([{ startedAt: current.startedAt, endsAt: new Date().toISOString() }])
     setLocalDeload(null)
     setDeload(null)
 
