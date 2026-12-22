@@ -1270,9 +1270,9 @@ const ExercisePage = memo(function ExercisePage({
               isRestDockOpen
                 ? {
                     position: "fixed",
-                    left: "calc(16px + env(safe-area-inset-left, 0px))",
-                    right: "calc(16px + env(safe-area-inset-right, 0px))",
-                    bottom: `calc(20px + env(safe-area-inset-bottom) + ${restDockHeight}px + 12px)`,
+                    left: "calc(16px + var(--safe-left))",
+                    right: "calc(16px + var(--safe-right))",
+                    bottom: `calc(20px + var(--safe-bottom) + ${restDockHeight}px + 12px)`,
                     zIndex: 71,
                   }
                 : { marginTop: "24px" }
@@ -1342,9 +1342,9 @@ const ExercisePage = memo(function ExercisePage({
               isRestDockOpen
                 ? {
                     position: "fixed",
-                    left: "calc(16px + env(safe-area-inset-left, 0px))",
-                    right: "calc(16px + env(safe-area-inset-right, 0px))",
-                    bottom: `calc(20px + env(safe-area-inset-bottom) + ${restDockHeight}px + 12px)`,
+                    left: "calc(16px + var(--safe-left))",
+                    right: "calc(16px + var(--safe-right))",
+                    bottom: `calc(20px + var(--safe-bottom) + ${restDockHeight}px + 12px)`,
                     zIndex: 71,
                   }
                 : { marginTop: "24px" }
@@ -3932,8 +3932,8 @@ export default function WorkoutSessionComponent({
         style={{
           height: "var(--app-vh)",
           background: "var(--background)",
-          paddingLeft: "env(safe-area-inset-left, 0px)",
-          paddingRight: "env(safe-area-inset-right, 0px)",
+          paddingLeft: "var(--safe-left)",
+          paddingRight: "var(--safe-right)",
         }}
       >
         {/* Rest timer overlay */}
@@ -3947,9 +3947,9 @@ export default function WorkoutSessionComponent({
               exit={{ opacity: 0, y: 8, transition: { duration: 0.2, ease: "easeOut" } }}
               transition={{ duration: 0.2, ease: "easeOut" }}
               style={{
-                left: "calc(16px + env(safe-area-inset-left, 0px))",
-                right: "calc(16px + env(safe-area-inset-right, 0px))",
-                bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+                left: "calc(16px + var(--safe-left))",
+                right: "calc(16px + var(--safe-right))",
+                bottom: "calc(12px + var(--safe-bottom))",
                 borderColor: restRemainingSeconds <= 10 ? "var(--ink-35)" : "var(--ink-15)",
                 background: "rgba(0,0,0,0.75)",
                 borderRadius: "var(--radius-xs)",
@@ -4304,11 +4304,11 @@ export default function WorkoutSessionComponent({
       <div
         className="relative z-10 flex-1 flex flex-col min-h-0"
         style={{
-          paddingLeft: "calc(20px + env(safe-area-inset-left, 0px))",
-          paddingRight: "calc(20px + env(safe-area-inset-right, 0px))",
+          paddingLeft: "calc(20px + var(--safe-left))",
+          paddingRight: "calc(20px + var(--safe-right))",
           // viewport-fit=cover means the page paints under the status bar, so
           // the header has to clear the Dynamic Island itself.
-          paddingTop: "calc(20px + env(safe-area-inset-top, 0px))",
+          paddingTop: "calc(20px + var(--safe-top))",
         }}
       >
         <AnimatePresence>
@@ -4328,9 +4328,9 @@ export default function WorkoutSessionComponent({
               }}
               transition={{ duration: 0.3, ease: "easeOut" }}
               style={{
-                left: "calc(16px + env(safe-area-inset-left, 0px))",
-                right: "calc(16px + env(safe-area-inset-right, 0px))",
-                bottom: "calc(36px + env(safe-area-inset-bottom, 0px))",
+                left: "calc(16px + var(--safe-left))",
+                right: "calc(16px + var(--safe-right))",
+                bottom: "calc(36px + var(--safe-bottom))",
                 height: "66px",
                 borderRadius: "999px",
                 padding: "0 8px 0 22px",
@@ -4775,7 +4775,7 @@ function SetKeyboardBar({
         padding: "6px 12px",
         // With no keyboard (hardware keyboard, desktop) the bar sits on the
         // home indicator instead, so it clears that.
-        paddingBottom: inset > 0 ? "6px" : "calc(6px + env(safe-area-inset-bottom, 0px))",
+        paddingBottom: inset > 0 ? "6px" : "calc(6px + var(--safe-bottom))",
         borderRadius: assistantClearance ? 20 : 0,
       }}
     >

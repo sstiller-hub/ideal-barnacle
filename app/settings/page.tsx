@@ -224,7 +224,7 @@ export default function SettingsPage() {
       className="flex flex-col"
       style={{
         minHeight: "100%",
-        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + var(--ios-tabbar-clearance))",
+        paddingBottom: "calc(var(--safe-bottom) + var(--ios-tabbar-clearance))",
         background: "var(--background)",
       }}
     >

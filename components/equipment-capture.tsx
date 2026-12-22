@@ -15,6 +15,7 @@ import {
   type EquipmentScope,
   type EquipmentSuggestion,
 } from "@/lib/equipment"
+import { usePortraitPortalContainer } from "@/components/portrait-lock"
 
 type Step =
   | { kind: "idle" }
@@ -111,6 +112,7 @@ function EquipmentSheet({
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>({ kind: "idle" })
+  const portalContainer = usePortraitPortalContainer()
   const [name, setName] = useState("")
   const [scope, setScope] = useState<EquipmentScope>("standing")
   const [error, setError] = useState<string | null>(null)
@@ -164,8 +166,9 @@ function EquipmentSheet({
 
   const busy = step.kind === "identifying" || step.kind === "saving"
 
-  // Portaled to <body>: the exercise page is a scroll container inside the
-  // carousel, which would clip a fixed overlay on iOS.
+  // Portaled out of the page: the exercise page is a scroll container inside
+  // the carousel, which would clip a fixed overlay on iOS. The target is
+  // PortraitLock's box rather than <body>, so the sheet turns with the app.
   if (typeof document === "undefined") return null
   return createPortal(
     <AnimatePresence>
@@ -194,9 +197,9 @@ function EquipmentSheet({
               borderTopLeftRadius: "20px",
               borderTopRightRadius: "20px",
               borderTop: "1px solid var(--ink-08)",
-              maxHeight: "85vh",
+              maxHeight: "calc(var(--app-vh) * 0.85)",
               overflowY: "auto",
-              padding: "10px 20px calc(16px + env(safe-area-inset-bottom, 0px))",
+              padding: "10px 20px calc(16px + var(--safe-bottom))",
             }}
           >
             <div style={{ display: "flex", justifyContent: "center" }}>
@@ -387,6 +390,6 @@ function EquipmentSheet({
         </motion.div>
       ) : null}
     </AnimatePresence>,
-    document.body
+    portalContainer ?? document.body
   )
 }

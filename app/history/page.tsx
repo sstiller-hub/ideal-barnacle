@@ -83,7 +83,7 @@ export default function HistoryPage() {
       className="min-h-screen"
       style={{
         background: "var(--background)",
-        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + var(--ios-tabbar-clearance))",
+        paddingBottom: "calc(var(--safe-bottom) + var(--ios-tabbar-clearance))",
       }}
     >
       {/* Tab root: large title, no back button. */}

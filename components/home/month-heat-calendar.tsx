@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import type { DaySummary, HeatLevel } from "@/lib/home-calendar"
 import { getDateKey, leadingBlankCount, startOfDay } from "@/lib/home-calendar"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"]
 
@@ -71,8 +72,7 @@ export function MonthHeatCalendar({
     swipeStart.current = null
     if (!start) return
     const touch = event.changedTouches[0]
-    const dx = touch.clientX - start.x
-    const dy = touch.clientY - start.y
+    const { x: dx, y: dy } = toPortraitPoint({ x: touch.clientX - start.x, y: touch.clientY - start.y })
     if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return
     onChangeMonth(dx > 0 ? -1 : 1)
   }
@@ -80,7 +80,7 @@ export function MonthHeatCalendar({
   return (
     // 20pt below the safe area, not 8: iOS 26 softens content sitting right
     // under the status bar in standalone web apps, which blurred this row.
-    <div className="px-5" style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
+    <div className="px-5" style={{ paddingTop: "calc(var(--safe-top) + 20px)" }}>
       <div className="flex items-center justify-between gap-3" style={{ marginBottom: "14px" }}>
         <span
           style={{

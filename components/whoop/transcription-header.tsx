@@ -26,7 +26,7 @@ export default function TranscriptionHeader({
     >
       <div
         className="max-w-2xl mx-auto px-4 pb-2 flex items-start justify-between gap-4"
-        style={{ paddingTop: "calc(12px + env(safe-area-inset-top, 0px))" }}
+        style={{ paddingTop: "calc(12px + var(--safe-top))" }}
       >
         <div>
           <p
