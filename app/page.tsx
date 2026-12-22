@@ -1610,7 +1610,7 @@ export default function Home() {
           minHeight: "var(--app-vh)",
           // The calendar carries the top safe-area inset itself, so adding it
           // here as well left a dead band above the month header.
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + var(--ios-tabbar-clearance))",
+          paddingBottom: "calc(var(--safe-bottom) + var(--ios-tabbar-clearance))",
           background: "var(--background)",
         }}
       >
@@ -2303,7 +2303,7 @@ export default function Home() {
           className="fixed left-0 right-0 z-[70] px-5"
           // Stacks above the pinned day action, which itself clears the tab bar:
           // 116pt of clearance + the 56pt button + a 12pt gap.
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 184px)" }}
+          style={{ bottom: "calc(var(--safe-bottom) + 184px)" }}
         >
           <div
             className="flex items-center gap-3"
@@ -2583,7 +2583,7 @@ function AllTimePRCard({
   trendPct?: number | null
   onClick?: () => void
 }) {
-  const cardWidth = "clamp(172px, calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 40px - 12px) / 2), 260px)"
+  const cardWidth = "clamp(172px, calc((var(--app-vw) - var(--safe-left) - var(--safe-right) - 40px - 12px) / 2), 260px)"
 
   return (
     <button

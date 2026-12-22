@@ -27,8 +27,8 @@ export default function WorkoutAlertsSheet({ alerts, onDismiss, onClose }: Worko
           background: "var(--background)",
           borderTop: "1px solid var(--ink-08)",
           borderRadius: "var(--radius-lg) var(--radius-lg) 0 0",
-          paddingBottom: "calc(24px + env(safe-area-inset-bottom, 0px))",
-          maxHeight: "70vh",
+          paddingBottom: "calc(24px + var(--safe-bottom))",
+          maxHeight: "calc(var(--app-vh) * 0.7)",
           overflowY: "auto",
           animation: "slideUpSheet 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards",
         }}

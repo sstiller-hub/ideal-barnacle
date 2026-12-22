@@ -263,6 +263,36 @@
    full-screen layouts still fill the screen when the phone is in landscape. */
 :root {
   --app-vh: 100dvh;
+  --app-vw: 100vw;
+  /* "Only vertical panning is native here." touch-action reads screen axes and
+     ignores transforms, so it swaps when the app is rotated. */
+  --touch-pan-y: pan-y;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+.portrait-lock-rotated {
+  --app-vh: 100vw;
+  --app-vw: 100dvh;
+  --touch-pan-y: pan-x;
+}
+
+/* The device reports insets for the landscape screen; these remap them to the
+   edges of the rotated box, so the header still clears the Dynamic Island. */
+.portrait-lock-ccw {
+  --safe-top: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-bottom, 0px);
+}
+
+.portrait-lock-cw {
+  --safe-top: env(safe-area-inset-right, 0px);
+  --safe-right: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: env(safe-area-inset-left, 0px);
+  --safe-left: env(safe-area-inset-top, 0px);
 }
 
 .portrait-lock-rotated .min-h-screen {
@@ -439,7 +469,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 8px;
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-top);
   background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);

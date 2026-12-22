@@ -5,6 +5,7 @@ import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { toPortraitPoint } from '@/lib/portrait-lock'
 
 const buttonVariants = cva(
   "group relative isolate inline-flex shrink-0 items-center justify-center gap-2 overflow-hidden whitespace-nowrap font-sans font-medium outline-none [touch-action:manipulation] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] select-none transition-[background-color,border-color,transform] duration-[160ms] ease-[cubic-bezier(0.16,1,0.3,1)] data-[pressed=true]:translate-y-px focus-visible:ring-2 focus-visible:ring-[#FFFFFF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#000000] disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -61,13 +62,21 @@ function ringColorForVariant(variant: ButtonProps['variant']) {
 /** Spawns the actuation ring: a crisp monochrome pulse centered on the touch point. */
 function spawnActuationRing(host: HTMLElement, clientX: number, clientY: number, color: string) {
   const rect = host.getBoundingClientRect()
-  const x = clientX - rect.left
-  const y = clientY - rect.top
+  // Measured from the center, which stays put when PortraitLock rotates the app.
+  const fromCenter = toPortraitPoint({
+    x: clientX - (rect.left + rect.width / 2),
+    y: clientY - (rect.top + rect.height / 2),
+  })
+  const size = toPortraitPoint({ x: rect.width, y: rect.height })
+  const width = Math.abs(size.x)
+  const height = Math.abs(size.y)
+  const x = fromCenter.x + width / 2
+  const y = fromCenter.y + height / 2
   const radius = Math.max(
     Math.hypot(x, y),
-    Math.hypot(rect.width - x, y),
-    Math.hypot(x, rect.height - y),
-    Math.hypot(rect.width - x, rect.height - y),
+    Math.hypot(width - x, y),
+    Math.hypot(x, height - y),
+    Math.hypot(width - x, height - y),
   )
   const diameter = radius * 2
 

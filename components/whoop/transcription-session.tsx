@@ -19,6 +19,7 @@ import {
 import TranscriptionHeader from "./transcription-header"
 import ExercisePager from "./exercise-pager"
 import ExercisePanel from "./exercise-panel"
+import { scrollPageTo } from "@/lib/portrait-lock"
 
 type TranscriptionSessionProps = {
   workout: CompletedWorkout
@@ -81,7 +82,7 @@ export default function TranscriptionSession({ workout, onClose }: Transcription
       const clamped = Math.max(0, Math.min(index, exercises.length - 1))
       setActiveIndex(clamped)
       persist({ lastExerciseIndex: clamped })
-      window.scrollTo({ top: 0 })
+      scrollPageTo(0)
     },
     [exercises.length, persist],
   )
@@ -194,7 +195,7 @@ export default function TranscriptionSession({ workout, onClose }: Transcription
       >
         <div
           className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3"
-          style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
+          style={{ paddingBottom: "max(12px, var(--safe-bottom))" }}
         >
           <button
             type="button"

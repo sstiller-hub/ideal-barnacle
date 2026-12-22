@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { Clock, House, Settings } from "lucide-react"
+import { getPageScrollTop } from "@/lib/portrait-lock"
 
 type TabId = "home" | "history" | "settings"
 
@@ -36,14 +37,16 @@ export function IosTabBar({ active }: { active?: TabId }) {
 
   useEffect(() => {
     const onScroll = () => {
-      const y = window.scrollY
+      const y = getPageScrollTop()
       // Hysteresis of 6px keeps a rubber-banding scroll from flickering the bar.
       if (Math.abs(y - lastScrollY.current) < 6) return
       setCompact(y > lastScrollY.current && y > 24)
       lastScrollY.current = y
     }
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => window.removeEventListener("scroll", onScroll)
+    // Capture: sideways, PortraitLock's box scrolls instead of the document,
+    // and element scroll events do not bubble.
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true })
+    return () => window.removeEventListener("scroll", onScroll, { capture: true })
   }, [])
 
   return (
@@ -52,7 +55,7 @@ export function IosTabBar({ active }: { active?: TabId }) {
       aria-label="Primary"
       style={{
         left: "50%",
-        bottom: "calc(36px + env(safe-area-inset-bottom, 0px))",
+        bottom: "calc(36px + var(--safe-bottom))",
         transform: "translateX(-50%)",
         padding: "5px",
         gap: "4px",

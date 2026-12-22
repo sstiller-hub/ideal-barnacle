@@ -2,6 +2,7 @@
 
 import type React from "react"
 import { useRef, useState } from "react"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 
 const ACTION_WIDTH = 84
 
@@ -34,14 +35,14 @@ export function IosSwipeToDelete({
   const onPointerDown = (event: React.PointerEvent) => {
     // Mouse users get the click-through row, not a drag.
     if (event.pointerType === "mouse") return
-    startX.current = event.clientX
+    startX.current = toPortraitPoint({ x: event.clientX, y: event.clientY }).x
     startOffset.current = offset
     setDragging(true)
   }
 
   const onPointerMove = (event: React.PointerEvent) => {
     if (!dragging) return
-    const next = Math.min(0, Math.max(-ACTION_WIDTH, startOffset.current + (event.clientX - startX.current)))
+    const next = Math.min(0, Math.max(-ACTION_WIDTH, startOffset.current + (toPortraitPoint({ x: event.clientX, y: event.clientY }).x - startX.current)))
     setOffset(next)
   }
 
@@ -89,7 +90,7 @@ export function IosSwipeToDelete({
           position: "relative",
           transform: `translateX(${offset}px)`,
           transition: dragging ? "none" : "transform var(--duration-base) var(--ease-theatre)",
-          touchAction: "pan-y",
+          touchAction: "var(--touch-pan-y)",
         }}
       >
         {children}

@@ -4,6 +4,7 @@ import type React from "react"
 import { useRef, useState } from "react"
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion"
 import type { CoachNote, CoachNoteKind } from "@/lib/coach-notes"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 
 /** Past this much leftward travel, releasing dismisses instead of springing back. */
 const DISMISS_THRESHOLD = 64
@@ -93,7 +94,7 @@ export function CoachNoteCard({
   const onPointerDown = (event: React.PointerEvent) => {
     // Mouse users get the click target and the explicit Dismiss button.
     if (event.pointerType === "mouse" || leaving) return
-    startX.current = event.clientX
+    startX.current = toPortraitPoint({ x: event.clientX, y: event.clientY }).x
     draggedRef.current = false
     // Capture so the drag survives the finger leaving the card — without it a
     // swipe that strays vertically never gets its pointerup and the card stays
@@ -109,7 +110,7 @@ export function CoachNoteCard({
 
   const onPointerMove = (event: React.PointerEvent) => {
     if (!draggingRef.current) return
-    const dx = event.clientX - startX.current
+    const dx = toPortraitPoint({ x: event.clientX, y: event.clientY }).x - startX.current
     if (Math.abs(dx) > 4) draggedRef.current = true
     const next = Math.max(-MAX_TRAVEL, Math.min(0, dx))
     offsetRef.current = next
@@ -185,7 +186,7 @@ export function CoachNoteCard({
               : "transform var(--duration-base) var(--ease-theatre)",
           // Vertical scrolling still belongs to the page; the horizontal axis
           // is the card's, which is what keeps the pager from paging mid-swipe.
-          touchAction: "pan-y",
+          touchAction: "var(--touch-pan-y)",
           background: "var(--ink-02)",
           borderLeft: `2px solid ${tone.rule}`,
           borderRadius: "var(--radius-flat)",

@@ -717,7 +717,7 @@ export default function WorkoutSummaryPage() {
           style={{
             background: "rgba(0, 0, 0, 0.72)",
             boxShadow: "0 -0.5px 0 var(--ios-hairline)",
-            padding: "12px 16px calc(12px + env(safe-area-inset-bottom, 0px))",
+            padding: "12px 16px calc(12px + var(--safe-bottom))",
           }}
         >
           <button type="button" className="ios-btn" data-tone="primary" onClick={() => router.push("/")}>
