@@ -1032,6 +1032,50 @@
   font-weight: 400;
 }
 
+/* The full-size buttons at the foot of a sheet. */
+.sheet-button {
+  flex: 1 1 0;
+  gap: 10px;
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.sheet-button[data-primary="true"] {
+  background: #fff;
+  color: #000;
+}
+
+.sheet-button[data-primary="true"]:active {
+  background: var(--ink-85);
+}
+
+/* Over the photo while it is being identified: a slow sweep of light. */
+.equipment-looking {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 500;
+  background: linear-gradient(100deg, rgba(0, 0, 0, 0.62) 35%, rgba(0, 0, 0, 0.42) 50%, rgba(0, 0, 0, 0.62) 65%) 0 0 / 300% 100%;
+  animation: equipment-looking 1.8s linear infinite;
+}
+
+@keyframes equipment-looking {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equipment-looking {
+    animation: none;
+  }
+}
+
 /* One height for −, the main button and +; shorter screens get shorter ones. */
 .cluster-shell {
   --cluster-control: clamp(56px, calc(var(--app-vh) * 0.08), 68px);

@@ -76,8 +76,6 @@ import { PlanSheet } from "@/components/home/plan-sheet"
 import { plural } from "@/lib/utils"
 import { useWorkoutAlerts } from "@/hooks/useWorkoutAlerts"
 import WorkoutAlertsSheet from "@/components/workout-alerts-sheet"
-import { CoachNoteList } from "@/components/coach-note-card"
-import { useCoachNotes } from "@/hooks/useCoachNotes"
 import { useDeloadWeek } from "@/hooks/useDeloadWeek"
 import { runExerciseRenameMigration } from "@/lib/exercise-rename-migration"
 
@@ -203,10 +201,6 @@ export default function Home() {
   const selectedDateRef = useRef(selectedDate)
   const userIdRef = useRef(userId)
   const { alerts: workoutAlerts, dismiss: dismissWorkoutAlert } = useWorkoutAlerts()
-  // scope="global" coach notes live here and nowhere else: they are standing
-  // instructions for the block (nutrition, weigh-in gates), not something to
-  // read between sets, so the active workout never surfaces them.
-  const { globalNotes: globalCoachNotes, dismiss: dismissCoachNote } = useCoachNotes()
   const [showAlertsSheet, setShowAlertsSheet] = useState(false)
   const { isDeload, deloadEndsAt, lastCompletedDeloadEndsAt } = useDeloadWeek()
   const [showDeloadCompleteBanner, setShowDeloadCompleteBanner] = useState(false)
@@ -1773,16 +1767,6 @@ export default function Home() {
                   Got it
                 </button>
               </div>
-            ) : null}
-            {/* scope="global" notes are for the block as a whole, so they stay
-                put while the faces change. */}
-            {globalCoachNotes.length > 0 ? (
-              <CoachNoteList
-                tile
-                notes={globalCoachNotes}
-                onDismiss={dismissCoachNote}
-                style={{ marginTop: 10, maxHeight: 116, overflowY: "auto" }}
-              />
             ) : null}
           </>
         }

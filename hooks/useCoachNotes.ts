@@ -6,7 +6,6 @@ import {
   dismissCoachNote,
   fetchOpenCoachNotes,
   groupExerciseNotes,
-  selectGlobalNotes,
   selectWorkoutNotes,
   type CoachNote,
 } from "@/lib/coach-notes"
@@ -14,10 +13,9 @@ import {
 const NO_NOTES: CoachNote[] = []
 
 /**
- * Open coach notes for the current screen.
+ * Open coach notes for the active workout.
  *
- * Fetched exactly once per mount — at workout start for the session screen, on
- * load for the pre-workout screen. Notes are authored between sessions, so
+ * Fetched exactly once, at workout start. Notes are authored between sessions, so
  * there is nothing to re-read while one is running.
  *
  * Dismissal is optimistic: the card leaves on the swipe and the write follows.
@@ -48,8 +46,6 @@ export function useCoachNotes(options?: { workoutName?: string | null }) {
     [notes, workoutName]
   )
 
-  const globalNotes = useMemo(() => selectGlobalNotes(notes), [notes])
-
   const notesForExercise = useCallback(
     (exerciseName: string): CoachNote[] => notesByTarget.get(coachNoteTarget(exerciseName)) ?? NO_NOTES,
     [notesByTarget]
@@ -70,5 +66,5 @@ export function useCoachNotes(options?: { workoutName?: string | null }) {
     return ok
   }, [])
 
-  return { notes, notesByTarget, notesForExercise, workoutNotes, globalNotes, dismiss }
+  return { notes, notesByTarget, notesForExercise, workoutNotes, dismiss }
 }

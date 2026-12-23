@@ -79,6 +79,8 @@ How it fits together:
 - `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a short screen and an unfolded foldable.
 - The main button is always the next step: log, skip rest, next exercise, finish. It ignores taps for a moment after logging, because it changes meaning under the same thumb.
 - Set once, then left alone (equipment, seat, weight step, plate math, set count) lives in the options sheet, not on the screen.
+- Sheets use `components/cluster/sheet.tsx`. It grows and shrinks to fit, clears the keyboard, and stays inside the safe area on all four sides: some displays put the status icons down the right. Never open a sheet on top of a sheet; give the first one a second page with `onBack`, as equipment does.
+- Standing reminders do not go on Home. They pushed the picture and the face switcher off short screens.
 - An exercise is rated during the rest after it, since the screen has already moved on.
 
 **Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.

@@ -93,7 +93,7 @@ export function HomeScreen({
   /** The columns as text, for screen readers. */
   weekSummary: string
   month: { days: MonthDay[]; blanks: number }
-  /** Deload and coach notes, between the title and the picture. */
+  /** Deload lines, between the title and the picture. */
   notices?: React.ReactNode
   titleMenu?: React.ReactNode
   /** A workout in progress that this face is not about. */
@@ -265,12 +265,14 @@ export function HomeScreen({
                     left: weekColumnX(column) - 28,
                     width: 56,
                     top: 308,
+                    whiteSpace: "nowrap",
                     textAlign: "center",
                     fontSize: labelSize(13),
                     color: column === weekLabels.length - 1 ? "#fff" : "var(--ink-50)",
                   }}
                 >
-                  {label}
+                  {/* Shrunk columns have no room for every date, but this week always has one. */}
+                  {(scale ?? 1) < 0.8 && (weekLabels.length - 1 - column) % 2 === 1 ? null : label}
                 </span>
               ))}
             </Layer>

@@ -1,9 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react"
-import { GripVertical } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Reorder, useDragControls } from "motion/react"
+import { Check, GripVertical } from "lucide-react"
+import { Sheet } from "@/components/cluster/sheet"
+import { IosSwitch } from "@/components/ios/controls"
 import { SPRINGS } from "@/lib/motion"
+import { plural } from "@/lib/utils"
 
 type ReorderExercise = {
   id: string
@@ -11,265 +14,208 @@ type ReorderExercise = {
   sets?: { completed?: boolean }[]
 }
 
-interface ReorderExercisesSheetProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  exercises: ReorderExercise[]
-  currentExerciseId?: string
-  canSaveToRoutine: boolean
-  onApply: (orderedExerciseIds: string[], saveToRoutine: boolean) => void
-}
-
-function isExerciseDone(exercise: ReorderExercise): boolean {
-  const sets = exercise.sets
-  if (!Array.isArray(sets) || sets.length === 0) return false
-  return sets.every((set) => set?.completed)
-}
-
-function ReorderRow({
-  exercise,
-  index,
-  isCurrent,
-}: {
-  exercise: ReorderExercise
-  index: number
-  isCurrent: boolean
-}) {
-  const controls = useDragControls()
-  const done = isExerciseDone(exercise)
-  const setCount = Array.isArray(exercise.sets) ? exercise.sets.length : 0
-
-  return (
-    <Reorder.Item
-      value={exercise}
-      dragListener={false}
-      dragControls={controls}
-      className="flex items-center gap-3"
-      style={{
-        listStyle: "none",
-        background: isCurrent ? "var(--ink-08)" : "var(--ink-04)",
-        border: `1px solid ${isCurrent ? "var(--ink-20)" : "var(--ink-06)"}`,
-        borderRadius: "var(--radius-ios)",
-        padding: "10px 12px",
-        marginBottom: "8px",
-      }}
-      whileDrag={{
-        scale: 1.02,
-        background: "var(--ink-12)",
-        boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-      }}
-    >
-      <div
-        className="text-ink-50"
-        style={{ fontSize: "10px", fontWeight: 600, width: "16px", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
-      >
-        {index + 1}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          className="text-ink-90"
-          style={{ fontSize: "14px", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-        >
-          {exercise.name}
-        </div>
-        <div
-          className="text-ink-50"
-          style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", marginTop: "2px", fontFamily: "var(--font-label)" }}
-        >
-          {setCount} SET{setCount !== 1 ? "S" : ""}
-          {isCurrent ? " • CURRENT" : done ? " • DONE" : ""}
-        </div>
-      </div>
-      {/* Drag handle — pointer down here starts the reorder */}
-      <button
-        type="button"
-        aria-label={`Drag to reorder ${exercise.name}`}
-        onPointerDown={(event) => controls.start(event)}
-        style={{ flexShrink: 0, background: "transparent", border: "none", padding: "4px", touchAction: "none", cursor: "grab" }}
-      >
-        <GripVertical size={18} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-      </button>
-    </Reorder.Item>
-  )
-}
-
+/** The order of the exercises, dragged by the handles or moved with the arrow keys. */
 export function ReorderExercisesSheet({
   open,
   onOpenChange,
   exercises,
   currentExerciseId,
+  getLabel,
   canSaveToRoutine,
   onApply,
-}: ReorderExercisesSheetProps) {
-  const [order, setOrder] = useState<ReorderExercise[]>(exercises)
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  exercises: ReorderExercise[]
+  currentExerciseId?: string
+  getLabel: (name: string) => string
+  canSaveToRoutine: boolean
+  onApply: (orderedExerciseIds: string[], saveToRoutine: boolean) => void
+}) {
+  const [order, setOrder] = useState<string[]>([])
   const [saveToRoutine, setSaveToRoutine] = useState(false)
+  const [announcement, setAnnouncement] = useState("")
+  const [wasOpen, setWasOpen] = useState(false)
+  const movedByKey = useRef<string | null>(null)
+  const handles = useRef(new Map<string, HTMLButtonElement>())
 
-  // Re-seed the local draft order each time the sheet opens so it always
-  // reflects the live exercise list (and discards any un-applied dragging).
-  useEffect(() => {
+  // Each opening starts from the workout's own order, dropping any dragging
+  // that was never used. Only then: a save landing while the sheet is open
+  // must not undo what has been dragged so far.
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
-      setOrder(exercises)
+      setOrder(exercises.map((exercise) => exercise.id))
       setSaveToRoutine(false)
+      setAnnouncement("")
     }
-  }, [open, exercises])
+  }
 
-  const handleApply = () => {
-    onApply(
-      order.map((exercise) => exercise.id),
-      canSaveToRoutine && saveToRoutine,
-    )
+  // Moving a row takes focus off its handle; the next arrow press needs it.
+  useEffect(() => {
+    if (!movedByKey.current) return
+    handles.current.get(movedByKey.current)?.focus()
+    movedByKey.current = null
+  }, [order])
+
+  const byId = new Map(exercises.map((exercise) => [exercise.id, exercise]))
+
+  const move = (id: string, by: -1 | 1) => {
+    const from = order.indexOf(id)
+    const to = from + by
+    if (to < 0 || to >= order.length) return
+    const next = [...order]
+    next.splice(from, 1)
+    next.splice(to, 0, id)
+    movedByKey.current = id
+    setOrder(next)
+    setAnnouncement(`${getLabel(byId.get(id)?.name ?? "")}, ${to + 1} of ${order.length}`)
   }
 
   return (
-    <AnimatePresence>
-      {open ? (
-        <motion.div
-          key="reorder-overlay"
-          className="fixed inset-0 z-[80] flex flex-col justify-end"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          style={{ background: "rgba(0,0,0,0.6)" }}
-          onClick={() => onOpenChange(false)}
-        >
-          <motion.div
-            key="reorder-sheet"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={SPRINGS.sheet}
-            onClick={(event) => event.stopPropagation()}
-            style={{
-              background: "#141417",
-              borderTopLeftRadius: "20px",
-              borderTopRightRadius: "20px",
-              borderTop: "1px solid var(--ink-08)",
-              maxHeight: "85vh",
-              display: "flex",
-              flexDirection: "column",
-              paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
-            }}
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      label="Exercise order"
+      title="Exercise order"
+      closeLabel="Cancel"
+      footer={
+        <>
+          {canSaveToRoutine ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, minHeight: 44, marginBottom: 12 }}>
+              <span style={{ fontSize: 17 }}>Use for future workouts too</span>
+              <IosSwitch checked={saveToRoutine} onChange={setSaveToRoutine} ariaLabel="Use for future workouts too" />
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onApply(order, canSaveToRoutine && saveToRoutine)}
+            className="cluster-pill sheet-button"
+            data-primary="true"
+            style={{ width: "100%" }}
           >
-            {/* Grabber */}
-            <div style={{ display: "flex", justifyContent: "center", paddingTop: "10px" }}>
-              <div style={{ width: "36px", height: "4px", borderRadius: "var(--radius-flat)", background: "var(--ink-15)" }} />
-            </div>
+            Use this order
+          </button>
+        </>
+      }
+    >
+      <Reorder.Group axis="y" values={order} onReorder={setOrder} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
+        {order.map((id, index) => {
+          const exercise = byId.get(id)
+          if (!exercise) return null
+          return (
+            <ReorderRow
+              key={id}
+              id={id}
+              label={getLabel(exercise.name)}
+              sets={exercise.sets ?? []}
+              position={index + 1}
+              count={order.length}
+              isCurrent={id === currentExerciseId}
+              onMove={(by) => move(id, by)}
+              handleRef={(node) => {
+                if (node) handles.current.set(id, node)
+                else handles.current.delete(id)
+              }}
+            />
+          )
+        })}
+      </Reorder.Group>
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
+    </Sheet>
+  )
+}
 
-            {/* Title */}
-            <div style={{ padding: "12px 20px 8px" }}>
-              <h2
-                className="text-ink-95"
-                style={{ fontSize: "20px", fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.1 }}
-              >
-                Reorder Exercises
-              </h2>
-              <div
-                className="text-ink-50"
-                style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", marginTop: "4px", fontFamily: "var(--font-label)" }}
-              >
-                DRAG THE HANDLE TO CHANGE THE ORDER
-              </div>
-            </div>
+function ReorderRow({
+  id,
+  label,
+  sets,
+  position,
+  count,
+  isCurrent,
+  onMove,
+  handleRef,
+}: {
+  id: string
+  label: string
+  sets: { completed?: boolean }[]
+  position: number
+  count: number
+  isCurrent: boolean
+  onMove: (by: -1 | 1) => void
+  handleRef: (node: HTMLButtonElement | null) => void
+}) {
+  const controls = useDragControls()
+  const logged = sets.filter((set) => set?.completed).length
+  const isDone = sets.length > 0 && logged === sets.length
+  const setCount = `${sets.length} ${plural(sets.length, "set")}`
+  const progress = isDone
+    ? "Done"
+    : logged > 0
+      ? `${logged} of ${setCount} done`
+      : setCount
 
-            {/* Draggable list */}
-            <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px 4px" }}>
-              <Reorder.Group axis="y" values={order} onReorder={setOrder} style={{ margin: 0, padding: 0 }}>
-                {order.map((exercise, index) => (
-                  <ReorderRow
-                    key={exercise.id}
-                    exercise={exercise}
-                    index={index}
-                    isCurrent={exercise.id === currentExerciseId}
-                  />
-                ))}
-              </Reorder.Group>
-            </div>
-
-            {/* Save-to-routine toggle */}
-            {canSaveToRoutine ? (
-              <button
-                type="button"
-                onClick={() => setSaveToRoutine((value) => !value)}
-                className="flex items-center justify-between"
-                style={{ margin: "4px 20px 12px", padding: "10px 0", background: "transparent", border: "none", width: "calc(100% - 40px)" }}
-              >
-                <div style={{ textAlign: "left" }}>
-                  <div className="text-ink-85" style={{ fontSize: "12px", fontWeight: 500 }}>
-                    Save order to my routine
-                  </div>
-                  <div className="text-ink-50" style={{ fontSize: "10px", fontWeight: 400, marginTop: "2px" }}>
-                    Use this order for future workouts
-                  </div>
-                </div>
-                <div
-                  aria-hidden
-                  style={{
-                    width: "40px",
-                    height: "22px",
-                    borderRadius: "var(--radius-ios)",
-                    background: saveToRoutine ? "#fff" : "var(--ink-12)",
-                    position: "relative",
-                    flexShrink: 0,
-                    transition: "background 0.2s",
-                  }}
-                >
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: "2px",
-                      left: saveToRoutine ? "20px" : "2px",
-                      width: "18px",
-                      height: "18px",
-                      borderRadius: "50%",
-                      background: saveToRoutine ? "#000" : "rgba(255,255,255,0.6)",
-                      transition: "left 0.2s, background 0.2s",
-                    }}
-                  />
-                </div>
-              </button>
-            ) : null}
-
-            {/* Actions */}
-            <div style={{ display: "flex", gap: "10px", padding: "0 20px" }}>
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                style={{
-                  flex: 1,
-                  padding: "12px",
-                  borderRadius: "var(--radius-ios)",
-                  background: "var(--ink-06)",
-                  border: "none",
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: "rgba(255,255,255,0.6)",
-                }}
-              >
-                CANCEL
-              </button>
-              <button
-                type="button"
-                onClick={handleApply}
-                style={{
-                  flex: 2,
-                  padding: "12px",
-                  borderRadius: "var(--radius-ios)",
-                  background: "#fff",
-                  border: "none",
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: "#000",
-                }}
-              >
-                APPLY ORDER
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+  return (
+    <Reorder.Item
+      value={id}
+      dragListener={false}
+      dragControls={controls}
+      transition={SPRINGS.snap}
+      initial={false}
+      animate={{ backgroundColor: "#1F1F1F" }}
+      whileDrag={{ scale: 1.03, backgroundColor: "#343434", boxShadow: "0 12px 32px rgba(0,0,0,0.6)" }}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 60,
+        padding: "8px 6px 8px 18px",
+        borderRadius: "var(--radius-tray)",
+        listStyle: "none",
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{ display: "grid", placeItems: "center", width: 18, flexShrink: 0, fontSize: 15, color: isCurrent ? "#fff" : "var(--ink-50)" }}
+      >
+        {isDone ? <Check size={18} strokeWidth={2.2} /> : position}
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: 17, lineHeight: "22px", color: isDone ? "var(--ink-70)" : "#fff" }}>
+          {label}
+        </span>
+        <span style={{ display: "block", fontSize: 13, lineHeight: "18px", color: isCurrent ? "#fff" : "var(--ink-50)" }}>
+          {isCurrent ? `Now, ${progress.charAt(0).toLowerCase()}${progress.slice(1)}` : progress}
+        </span>
+      </span>
+      <button
+        ref={handleRef}
+        type="button"
+        aria-label={`Move ${label}, ${position} of ${count}`}
+        onPointerDown={(event) => controls.start(event)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+          event.preventDefault()
+          onMove(event.key === "ArrowUp" ? -1 : 1)
+        }}
+        style={{
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          width: 48,
+          height: 48,
+          border: "none",
+          borderRadius: 18,
+          background: "transparent",
+          color: "var(--ink-50)",
+          touchAction: "none",
+          cursor: "grab",
+        }}
+      >
+        <GripVertical size={22} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    </Reorder.Item>
   )
 }
