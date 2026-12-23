@@ -126,8 +126,8 @@ test("Home shows sets remaining for active workout", async ({ page }) => {
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByText(/in progress · 3 sets left/i)).toBeVisible()
-  await expect(page.getByText("SETS LEFT", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("face-sub")).toHaveText("In progress, 3 sets left")
+  await expect(page.getByTestId("face-stage")).toContainText("sets left")
 })
 
 test("Home treats legacy active status as resumable session", async ({ page }) => {
@@ -155,8 +155,8 @@ test("Home treats legacy active status as resumable session", async ({ page }) =
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("Home treats missing status as resumable when session has no end time", async ({ page }) => {
@@ -183,8 +183,8 @@ test("Home treats missing status as resumable when session has no end time", asy
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("Home shows resume for active session started yesterday", async ({ page }) => {
@@ -213,8 +213,8 @@ test("Home shows resume for active session started yesterday", async ({ page }) 
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("completed set persists after reload", async ({ page }) => {
@@ -533,7 +533,7 @@ test("resumes active session when routine is missing from library", async ({ pag
 test.describe("Browsing other days during an active workout", () => {
   test.use({ hasTouch: true })
 
-  // Days are picked from the month calendar now, not swiped between. The
+  // Days are picked on the Month face. The
   // behaviour under test is the same — browsing off the session's day — only
   // the gesture that gets you there changed.
   const selectDayOffset = async (page: any, offset: number) => {
@@ -543,7 +543,14 @@ test.describe("Browsing other days during an active workout", () => {
     const key = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(
       target.getDate(),
     ).padStart(2, "0")}`
-    await page.getByTestId(`calendar-day-${key}`).click()
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click()
+    const cell = page.getByTestId(`calendar-day-${key}`)
+    // Near the end of a month, tomorrow is on the next page.
+    if (!(await cell.count())) await page.getByRole("button", { name: offset > 0 ? "Next month" : "Previous month" }).click()
+    // The first tap picks a day, a second opens it.
+    if ((await cell.getAttribute("aria-current")) !== "date") await cell.click()
+    await expect(cell).toHaveAttribute("aria-current", "date")
+    await cell.click()
   }
 
   const activeSession = {
@@ -574,46 +581,47 @@ test.describe("Browsing other days during an active workout", () => {
   const gotoHomeWithActiveSession = async (page: any) => {
     await seedBaseStorage(page, { session: activeSession })
     await page.goto("/")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
   }
 
-  test("picking another day leaves the active session view and shows a resume bar", async ({ page }) => {
+  test("picking another day leaves the active session view and says what is still running", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
 
     await selectDayOffset(page, 1)
 
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
     // The day is no longer rendered as the active session…
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toHaveCount(0)
-    await expect(page.getByRole("button", { name: "Discard Active Workout" })).toHaveCount(0)
-    // …but the workout stays reachable from the pinned bar.
-    await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible()
+    await expect(page.getByTestId("face-sub")).not.toContainText("In progress")
+    await expect(page.getByRole("button", { name: "Discard workout" })).toHaveCount(0)
+    // …but the workout stays one tap away, and named.
+    await expect(page.getByTestId("session-banner")).toContainText("Upper Body in progress")
+    await expect(page.getByRole("button", { name: "Resume Upper Body" })).toBeVisible()
 
     await selectDayOffset(page, 0)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0)
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+    await expect(page.getByTestId("session-banner")).toHaveCount(0)
   })
 
-  test("the resume bar returns to the in-progress session", async ({ page }) => {
+  test("the main button returns to the in-progress session from any day", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
     await selectDayOffset(page, 1)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
 
-    await page.getByRole("button", { name: "Resume", exact: true }).click()
+    await page.getByRole("button", { name: "Resume Upper Body" }).click()
     await expect(page).toHaveURL(new RegExp(`/workout/session\\?routineId=${routine.id}`))
   })
 
   test("View day returns to the day the session was started on", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
     await selectDayOffset(page, 1)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
     await selectDayOffset(page, 2)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("UPCOMING")
+    await expect(page.getByTestId("selected-day-label")).not.toHaveText(/Today|Tomorrow/)
 
     await page.getByRole("button", { name: "View day" }).click()
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
   })
 })

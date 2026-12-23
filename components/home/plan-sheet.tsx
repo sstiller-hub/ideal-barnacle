@@ -1,0 +1,64 @@
+"use client"
+
+import { ChevronRight } from "lucide-react"
+import { Sheet } from "@/components/cluster/sheet"
+
+export type PlanExercise = {
+  key: string
+  name: string
+  /** "4 × 6–9" */
+  target: string
+  /** "195 × 8", or with which set it was when one stood out. */
+  last: string | null
+}
+
+/** The whole workout: every exercise, its target, and what to beat. */
+export function PlanSheet({
+  open,
+  onOpenChange,
+  title,
+  exercises,
+  lastTime,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  exercises: PlanExercise[]
+  /** The last time this workout was done, as a link to it. */
+  lastTime: { label: string; value: string; onClick: () => void } | null
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} label={`${title} exercises`} title={title}>
+      {lastTime ? (
+        <button
+          type="button"
+          onClick={lastTime.onClick}
+          className="home-row"
+          style={{ background: "var(--tray)", borderRadius: "var(--radius-tray)", padding: "0 18px", marginBottom: 10, minHeight: 54 }}
+        >
+          <span>{lastTime.label}</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-70)" }}>
+            {lastTime.value}
+            <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" />
+          </span>
+        </button>
+      ) : null}
+      <ul>
+        {exercises.map((exercise) => (
+          <li
+            key={exercise.key}
+            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, minHeight: 56 }}
+          >
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 17, lineHeight: "22px" }}>{exercise.name}</span>
+              {exercise.last ? (
+                <span style={{ display: "block", fontSize: 13, lineHeight: "18px", color: "var(--ink-50)" }}>Last {exercise.last}</span>
+              ) : null}
+            </span>
+            <span style={{ flexShrink: 0, fontSize: 17, color: "var(--ink-70)" }}>{exercise.target}</span>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  )
+}

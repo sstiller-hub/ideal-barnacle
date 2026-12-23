@@ -54,14 +54,7 @@ test("schedule editor saves and Home reflects rest day", async ({ page }) => {
 
   await page.goto("/")
   await page.evaluate(() => window.dispatchEvent(new Event("schedule:updated")))
-  // Sunday/Tuesday rest days surface the weekly recap panel instead of the
-  // plain "Rest day" line, so accept either depending on the current weekday.
-  const today = new Date().getDay()
-  if (today === 0 || today === 2) {
-    await expect(page.getByText(/WEEK (IN REVIEW|SO FAR)/i).first()).toBeVisible()
-  } else {
-    await expect(page.getByText(/Rest day/i).first()).toBeVisible()
-  }
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rest")
 })
 
 test("scheduled workout shows on Home when set", async ({ page }) => {

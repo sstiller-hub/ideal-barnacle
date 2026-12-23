@@ -196,7 +196,7 @@ test.describe("Active session: exit button", () => {
     await exitBtn.click()
 
     await expect(page).toHaveURL(/\/$/, { timeout: 10000 })
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
   })
 })
 
