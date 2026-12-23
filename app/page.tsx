@@ -45,51 +45,54 @@ import { computeWeekOverWeek, computeWeeklyPace } from "@/lib/workout-analytics"
 import { supabase } from "@/lib/supabase"
 import { isSetEligibleForStats, isSetIncomplete } from "@/lib/set-validation"
 import { getPrExcludedExercises } from "@/lib/pr-exclusions"
-import { Check, ChevronDown } from "lucide-react"
-import { IosTabBar } from "@/components/ios/tab-bar"
-import { MonthHeatCalendar } from "@/components/home/month-heat-calendar"
-import { buildDaySummaries, getDateKey, startOfDay, summariseMonth } from "@/lib/home-calendar"
-import { BandHeader } from "@/components/ledger/band-header"
-import { DeltaChip } from "@/components/ledger/delta-chip"
-import { Sparkline } from "@/components/ledger/sparkline"
-import { StatUnit } from "@/components/ledger/stat-unit"
+import { Check } from "lucide-react"
+import {
+  beatenExercises,
+  buildDaySummaries,
+  getDateKey,
+  leadingBlankCount,
+  liftSessions,
+  recentWeeks,
+  scheduledSessionsInWeek,
+  startOfDay,
+  startOfWeek,
+  summariseMonth,
+} from "@/lib/home-calendar"
+import {
+  bestFace,
+  dayFace,
+  formatMinutes,
+  formatVolume,
+  monthFace,
+  splitRoutineName,
+  weekFace,
+  WEEKS_SHOWN,
+  type HomeFace,
+  type SetMark,
+} from "@/lib/home-faces"
+import { targetForSet } from "@/lib/set-comparison"
+import { HomeScreen, type HomeFaceView, type HomeRow, type MonthDay } from "@/components/home/home-screen"
+import { PlanSheet } from "@/components/home/plan-sheet"
 import { plural } from "@/lib/utils"
 import { useWorkoutAlerts } from "@/hooks/useWorkoutAlerts"
 import WorkoutAlertsSheet from "@/components/workout-alerts-sheet"
 import { CoachNoteList } from "@/components/coach-note-card"
 import { useCoachNotes } from "@/hooks/useCoachNotes"
-import AktProgramMessageLine from "@/components/akt-program-message-line"
 import { useDeloadWeek } from "@/hooks/useDeloadWeek"
 import { runExerciseRenameMigration } from "@/lib/exercise-rename-migration"
 
-// Helper function for relative date formatting
-function getRelativeDate(dateStr: string | null): string {
-  if (!dateStr) return ""
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffTime = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-
-  if (diffDays === 0) return "Today"
-  if (diffDays === 1) return "Yesterday"
-  if (diffDays < 7) return `${diffDays}d ago`
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`
-  return `${Math.floor(diffDays / 30)}mo ago`
+// "today", "yesterday", "5 days ago", "3 weeks ago". Counts calendar days, so
+// last night's workout is yesterday's this morning.
+function relativeDate(dateStr: string): string {
+  const days = Math.round((startOfDay(new Date()).getTime() - startOfDay(new Date(dateStr)).getTime()) / 86400000)
+  if (days <= 0) return "today"
+  if (days === 1) return "yesterday"
+  if (days < 7) return `${days} days ago`
+  if (days < 30) return `${Math.floor(days / 7)} ${plural(Math.floor(days / 7), "week", "weeks")} ago`
+  return `${Math.floor(days / 30)} ${plural(Math.floor(days / 30), "month", "months")} ago`
 }
 
-// Compressed relative date for DeltaChip context strings: TODAY / 3D / 1W / 2MO.
-function getRelativeDateAbbrev(dateStr: string | null): string {
-  if (!dateStr) return ""
-  const date = new Date(dateStr)
-  const now = new Date()
-  const diffTime = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-
-  if (diffDays <= 0) return "TODAY"
-  if (diffDays < 7) return `${diffDays}D`
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}W`
-  return `${Math.floor(diffDays / 30)}MO`
-}
+const shortDate = (date: Date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
 
 // Duration a completed workout took, in seconds. Prefer the stored `duration`
 // field; fall back to endedAt − startedAt for older records that predate it.
@@ -102,16 +105,6 @@ function getWorkoutDurationSeconds(workout: CompletedWorkout): number | null {
     return secs > 0 ? secs : null
   }
   return null
-}
-
-// Split a duration into a StatUnit value/unit pair: "52" MIN under an hour,
-// "1H 20" MIN beyond it — the big numeral stays a clean number either way.
-function formatDurationStat(seconds: number): { value: string; unit: string } {
-  const totalMinutes = Math.max(1, Math.round(seconds / 60))
-  const h = Math.floor(totalMinutes / 60)
-  const m = totalMinutes % 60
-  if (h > 0) return { value: `${h}H ${String(m).padStart(2, "0")}`, unit: "MIN" }
-  return { value: `${m}`, unit: "MIN" }
 }
 
 // The clock window a completed workout ran, e.g. "4:47 PM – 6:07 PM". Mirrors
@@ -172,10 +165,6 @@ type DayState = "scheduled" | "rest" | "completed" | "activeSession"
 // same workout on every focus/refresh of the home screen.
 const repairAttemptedWorkoutIds = new Set<string>()
 
-// How many ledger rows the day panel shows before collapsing the rest behind
-// a "+ N more" line, so the pinned action never falls below the fold.
-const DAY_PANEL_ROW_LIMIT = 4
-
 export default function Home() {
   const router = useRouter()
   const [selectedDate, setSelectedDate] = useState(new Date())
@@ -198,7 +187,10 @@ export default function Home() {
   const [isRestoringSession, setIsRestoringSession] = useState(false)
   const [scheduleOverride, setScheduleOverrideState] = useState<ScheduleOverrideResult | undefined>(undefined)
   const [showWorkoutPicker, setShowWorkoutPicker] = useState(false)
-  const [showAllExercises, setShowAllExercises] = useState(false)
+  const [face, setFace] = useState<HomeFace>("day")
+  const [showPlan, setShowPlan] = useState(false)
+  const [bestIndex, setBestIndex] = useState(0)
+  const hasOpenedRef = useRef(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [uiStateOverride, setUiStateOverride] = useState<DayState | null>(null)
   const [devModeEnabled, setDevModeEnabled] = useState(false)
@@ -234,12 +226,6 @@ export default function Home() {
   }
 
   const normalizeExerciseName = useCallback((name: string) => normalizeStoredExerciseName(name), [])
-  // The one volume formatter for this screen: "30.6K" at ≥1000, integer below.
-  const formatK = (value: number) => {
-    const abs = Math.abs(value)
-    return abs >= 1000 ? `${(abs / 1000).toFixed(1)}K` : `${Math.round(abs)}`
-  }
-
   const getWeekRange = useCallback((date: Date) => {
     const start = new Date(date)
     start.setHours(0, 0, 0, 0)
@@ -250,40 +236,6 @@ export default function Home() {
     end.setDate(start.getDate() + 7)
     return { start, end }
   }, [])
-
-  const weeklyVolumes = useMemo(() => {
-    const endBase = new Date()
-    endBase.setHours(23, 59, 59, 999)
-    const volumes: number[] = []
-    for (let i = 6; i >= 0; i -= 1) {
-      const end = new Date(endBase)
-      end.setDate(end.getDate() - i * 7)
-      const start = new Date(end)
-      start.setDate(start.getDate() - 7)
-      const total = workoutHistory.reduce((sum, workout) => {
-        const dateStr = workout.date
-        if (!dateStr) return sum
-        const workoutDate = new Date(dateStr)
-        if (workoutDate >= start && workoutDate <= end) {
-          const exercises = Array.isArray(workout?.exercises) ? workout.exercises : []
-          const volume = exercises.reduce((acc: number, ex: any) => {
-            const sets = Array.isArray(ex?.sets) ? ex.sets : []
-            const exVolume = sets
-              .filter((set: any) => isSetEligibleForStats(set))
-              .reduce((setSum: number, set: any) => setSum + (set.weight ?? 0) * (set.reps ?? 0), 0)
-            return acc + exVolume
-          }, 0)
-          return sum + volume
-        }
-        return sum
-      }, 0)
-      volumes.push(total)
-    }
-    return volumes
-  }, [workoutHistory])
-
-  const currentWeekVolume = weeklyVolumes[weeklyVolumes.length - 1] ?? 0
-  const previousWeekVolume = weeklyVolumes[weeklyVolumes.length - 2] ?? 0
 
   const inProgressSessionVolume = useMemo(() => {
     if (!session?.exercises) return 0
@@ -305,15 +257,6 @@ export default function Home() {
     return startedAt >= start && startedAt < end
   }, [isSessionInProgress, session?.startedAt, getWeekRange])
 
-  const currentWeekVolumeSoFar =
-    currentWeekVolume + (isInProgressSessionInCurrentWeek ? inProgressSessionVolume : 0)
-  const weeklyVolumesForCard = useMemo(() => {
-    if (!weeklyVolumes.length || !isInProgressSessionInCurrentWeek) return weeklyVolumes
-    const next = [...weeklyVolumes]
-    next[next.length - 1] = currentWeekVolumeSoFar
-    return next
-  }, [weeklyVolumes, isInProgressSessionInCurrentWeek, currentWeekVolumeSoFar])
-  const canCompareWeekOverWeek = !isInProgressSessionInCurrentWeek
   useEffect(() => {
     runExerciseRenameMigration()
     if (runUpper1WednesdayMigration()) window.dispatchEvent(new Event("schedule:updated"))
@@ -870,22 +813,6 @@ export default function Home() {
     window.dispatchEvent(new Event("schedule:updated"))
   }
 
-  const goToPreviousDay = () => {
-    setSelectedDate((prev) => {
-      const next = new Date(prev)
-      next.setDate(next.getDate() - 1)
-      return next
-    })
-  }
-
-  const goToNextDay = () => {
-    setSelectedDate((prev) => {
-      const next = new Date(prev)
-      next.setDate(next.getDate() + 1)
-      return next
-    })
-  }
-
   const goToSessionDay = () => {
     if (!session) return
     const target = session.startedAt ? new Date(session.startedAt) : new Date()
@@ -929,37 +856,6 @@ export default function Home() {
     selected.setHours(0, 0, 0, 0)
     return selected.getTime() < today.getTime()
   }, [selectedDate])
-  const isTomorrow = () => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const tomorrow = new Date(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const selected = new Date(selectedDate)
-    selected.setHours(0, 0, 0, 0)
-    return selected.getTime() === tomorrow.getTime()
-  }
-  const isYesterday = () => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-    const selected = new Date(selectedDate)
-    selected.setHours(0, 0, 0, 0)
-    return selected.getTime() === yesterday.getTime()
-  }
-
-  const sessionDayLabel = (() => {
-    if (!session?.startedAt) return null
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const sessionDate = new Date(session.startedAt)
-    sessionDate.setHours(0, 0, 0, 0)
-    const dayDiff = Math.round((sessionDate.getTime() - today.getTime()) / 86400000)
-    if (dayDiff === 0) return "TODAY"
-    if (dayDiff === -1) return "YESTERDAY"
-    return sessionDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }).toUpperCase()
-  })()
-
   const effectiveRestDay = scheduleOverride?.workout === null ? true : scheduleOverride ? false : baseIsRestDay
   const scheduledWorkoutType = effectiveRestDay
     ? "Rest"
@@ -1012,7 +908,7 @@ export default function Home() {
           value: routine.id,
           label: routine.name,
           detail: last
-            ? `${new Date(last.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${formatK(last.volume)}`
+            ? `${new Date(last.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${formatVolume(last.volume)}`
             : "Not trained yet",
         }
       }),
@@ -1037,7 +933,6 @@ export default function Home() {
 
   const handleSelectDate = useCallback((date: Date) => {
     setShowWorkoutPicker(false)
-    setShowAllExercises(false)
     setSelectedDate(startOfDay(date))
   }, [])
 
@@ -1086,7 +981,6 @@ export default function Home() {
     actualState === "activeSession" && session?.exercises
       ? session.exercises
       : workoutForDate?.exercises || scheduledRoutine?.exercises
-  const isCompactExerciseList = (displayExercises?.length ?? 0) >= 9
   const prRows = useMemo(() => {
     const splitEvenly = (prs: PersonalRecord[]) => {
       const splitIndex = Math.ceil(prs.length / 2)
@@ -1138,16 +1032,6 @@ export default function Home() {
     })
     return { totalSets, remainingSets }
   }, [session?.exercises])
-
-  // Presentational aggregate for the TODAY band's SETS PLANNED stat.
-  const plannedSets = useMemo(() => {
-    return (displayExercises ?? []).reduce((sum: number, exercise: any) => {
-      if (typeof exercise?.targetSets === "number") return sum + exercise.targetSets
-      if (Array.isArray(exercise?.sets)) return sum + exercise.sets.length
-      if (typeof exercise?.sets === "number") return sum + exercise.sets
-      return sum
-    }, 0)
-  }, [displayExercises])
 
   // --- Progressive-overload context for the home screen ---
 
@@ -1207,42 +1091,10 @@ export default function Home() {
       sorted.find((w) => notSelectedDay(w) && deriveWorkoutType(w.name) === selectedTitle)
     if (!match) return null
 
-    const topExercises = (match.exercises ?? [])
-      .map((exercise: any) => {
-        const top = topSetWithContext(exercise.sets)
-        return top
-          ? {
-              name: exercise.name,
-              weight: top.weight,
-              reps: top.reps,
-              ordinal: top.ordinal,
-              total: top.total,
-              standsOut: top.standsOut,
-              product: top.weight * top.reps,
-            }
-          : null
-      })
-      .filter(
-        (
-          exercise
-        ): exercise is {
-          name: string
-          weight: number
-          reps: number
-          ordinal: number
-          total: number
-          standsOut: boolean
-          product: number
-        } => Boolean(exercise)
-      )
-      .sort((a, b) => b.product - a.product)
-      .slice(0, 3)
-
     return {
       id: match.id,
       date: match.date,
       totalVolume: match.stats?.totalVolume ?? 0,
-      topExercises,
     }
   }, [actualState, session?.routineName, scheduledRoutine?.name, selectedDate, workoutHistory, selectedTitle])
 
@@ -1291,7 +1143,7 @@ export default function Home() {
 
   // For a completed day: compare it against the previous time the same workout
   // was trained (by routine name, else Upper/Lower type) so the finished day
-  // answers "did I beat last time" — volume delta and exercises beaten.
+  // answers "did I beat last time".
   const completedComparison = useMemo(() => {
     if (actualState !== "completed" || !workoutForDate) return null
     const current = workoutForDate
@@ -1314,89 +1166,13 @@ export default function Home() {
     const prev = earlier.find((w) => w.name === current.name)
     if (!prev) return null
 
-    const bestE1rm = (workout: CompletedWorkout, name: string) => {
-      const key = normalizeExerciseName(name)
-      let best = 0
-      for (const exercise of workout.exercises ?? []) {
-        if (normalizeExerciseName(exercise.name) !== key) continue
-        for (const set of exercise.sets ?? []) {
-          if (!set?.completed || !((set.weight ?? 0) > 0) || !((set.reps ?? 0) > 0)) continue
-          best = Math.max(best, (set.weight as number) * (1 + (set.reps as number) / 30))
-        }
-      }
-      return best
-    }
-
-    let beaten = 0
-    let compared = 0
-    for (const exercise of current.exercises ?? []) {
-      const todayBest = bestE1rm(current, exercise.name)
-      const prevBest = bestE1rm(prev, exercise.name)
-      if (todayBest > 0 && prevBest > 0) {
-        compared += 1
-        if (todayBest > prevBest + 1e-6) beaten += 1
-      }
-    }
-
     const currentVolume = current.stats?.totalVolume ?? 0
     const prevVolume = prev.stats?.totalVolume ?? 0
-    const delta = currentVolume - prevVolume
-    const percent = prevVolume > 0 ? (delta / prevVolume) * 100 : 0
-    return { prevId: prev.id, prevDate: prev.date, delta, percent, beaten, compared }
-  }, [actualState, workoutForDate, workoutHistory, normalizeExerciseName])
+    return { delta: currentVolume - prevVolume }
+  }, [actualState, workoutForDate, workoutHistory])
 
-  // Contextual rest-day summary. The Growth V2 plan rests on Sunday (end of the
-  // Mon–Sun week) and Tuesday (mid-week), so those two rest days get a recap:
-  // Sunday = "week in review" (the week is behind you), Tuesday = "week so
-  // far" (a mid-week check-in). All numbers come from local history, so this
-  // works without auth.
-  const weeklyReview = useMemo(() => {
-    if (actualState !== "rest") return null
-    const day = selectedDate.getDay()
-    const variant: "review" | "midweek" | null =
-      day === 0 ? "review" : day === 2 ? "midweek" : null
-    if (!variant) return null
-
-    const { start, end } = getWeekRange(selectedDate)
-
-    // Reduce each workout to a single dated volume, then let computeWeeklyPace
-    // handle the like-for-like windowing: both weeks are capped at the same
-    // point in the week so a partial week-to-date total is measured against
-    // last week through the same day ("vs last week's pace") instead of against
-    // last week's full total. On the Sunday review the cutoff lands at the end
-    // of the week, so it naturally becomes a full-week comparison.
-    const datedVolumes = workoutHistory.map((workout) => {
-      let volume = 0
-      for (const exercise of workout.exercises ?? []) {
-        for (const set of exercise.sets ?? []) {
-          if (isSetEligibleForStats(set)) {
-            volume += (set.weight ?? 0) * (set.reps ?? 0)
-          }
-        }
-      }
-      return { date: workout.date, volume }
-    })
-
-    const pace = computeWeeklyPace(datedVolumes, selectedDate)
-
-    const prCount = todayPRs.reduce((count, pr) => {
-      if (!pr.achievedAt) return count
-      const achieved = new Date(pr.achievedAt)
-      return achieved >= start && achieved < end ? count + 1 : count
-    }, 0)
-
-    return {
-      variant,
-      sessions: pace.currentSessions,
-      volume: pace.currentVolume,
-      previousVolume: pace.previousVolume,
-      wowPercent: pace.percent,
-      prCount,
-    }
-  }, [actualState, selectedDate, workoutHistory, getWeekRange, todayPRs])
-
-  // On a rest day the middle of the screen — normally the exercise list — is
-  // empty, so surface the next scheduled training day's plan there. We walk
+  // A rest day is about what comes next, so find the next scheduled training
+  // day. We walk
   // forward from the rest day until we hit a day that resolves to a workout,
   // honoring manual overrides before falling back to the Growth V2 plan.
   const nextWorkout = useMemo(() => {
@@ -1434,8 +1210,10 @@ export default function Home() {
       const dayDiff = Math.round((date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
       const label =
         dayDiff === 1
-          ? "TOMORROW"
-          : date.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase()
+          ? "tomorrow"
+          : dayDiff === 0
+            ? "today"
+            : date.toLocaleDateString("en-US", { weekday: "long" })
 
       return { routine, label }
     }
@@ -1443,152 +1221,431 @@ export default function Home() {
     return null
   }, [actualState, selectedDate, routinePool])
 
-  // The day-swipe is gone: the calendar is the navigation now, and a horizontal
-  // swipe on Home belongs to the month grid instead.
+  // ---- What each face says ------------------------------------------------
 
-  const relativeDayLabel = isToday()
-    ? "TODAY"
-    : isTomorrow()
-      ? "TOMORROW"
-      : isYesterday()
-        ? "YESTERDAY"
-        : isPastDay
-          ? "PAST"
-          : "UPCOMING"
-  const weekDelta = currentWeekVolumeSoFar - previousWeekVolume
-  const weekPercent = previousWeekVolume > 0 ? (weekDelta / previousWeekVolume) * 100 : 0
-  const weekOfLabel = getWeekRange(new Date())
-    .start.toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    .toUpperCase()
+  const now = new Date()
+  const dayOffset = Math.round((startOfDay(selectedDate).getTime() - startOfDay(now).getTime()) / 86400000)
+  const dateLabel =
+    dayOffset === 0
+      ? "Today"
+      : dayOffset === 1
+        ? "Tomorrow"
+        : dayOffset === -1
+          ? "Yesterday"
+          : selectedDate.toLocaleDateString("en-US", { weekday: "long" })
+  const dateDetail = selectedDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+  const isThisWeek = startOfWeek(selectedDate).getTime() === startOfWeek(now).getTime()
 
-  // The mono meta line beside the routine title. Each day state answers a
-  // different question, so each gets its own line: what you moved, what you are
-  // about to face, or where the week stands.
-  const dayMetaLine = (() => {
+  const dayRoutineName =
+    actualState === "completed" && workoutForDate
+      ? workoutForDate.name
+      : actualState === "activeSession"
+        ? (session?.routineName ?? null)
+        : actualState === "rest"
+          ? "Rest"
+          : (scheduledRoutine?.name ?? null)
+  const { title: dayTitle, focus: dayFocus } = splitRoutineName(dayRoutineName || selectedTitle)
+
+  const setCountOf = (exercise: any): number =>
+    typeof exercise?.targetSets === "number"
+      ? exercise.targetSets
+      : Array.isArray(exercise?.sets)
+        ? exercise.sets.length
+        : typeof exercise?.sets === "number"
+          ? exercise.sets
+          : 0
+  const targetOf = (exercise: any): string => {
+    const target = targetForSet(String(exercise?.targetReps ?? exercise?.reps ?? ""), 0)
+    const sets = setCountOf(exercise)
+    return target ? `${sets} × ${target}` : `${sets} ${plural(sets, "set", "sets")}`
+  }
+
+  // The exercises the plan sheet lists: the day's, or on a rest day the next
+  // workout's.
+  const planExercises: any[] =
+    (actualState === "rest" ? nextWorkout?.routine.exercises : displayExercises) ?? []
+  const planTitle = actualState === "rest" ? splitRoutineName(nextWorkout?.routine.name ?? "").title : dayTitle
+  const planSets = planExercises.reduce((sum: number, exercise: any) => sum + setCountOf(exercise), 0)
+
+  const dayMarks: SetMark[][] = (() => {
     if (actualState === "completed" && workoutForDate) {
-      const durationSeconds = selectedSummary?.durationSeconds ?? null
-      const duration =
-        durationSeconds !== null
-          ? `${Math.floor(durationSeconds / 3600)}:${String(Math.floor((durationSeconds % 3600) / 60)).padStart(2, "0")}`
-          : null
-      const beaten = selectedSummary?.beaten ?? 0
-      const total = selectedSummary?.total ?? 0
-      return (
-        <>
-          {formatK(workoutForDate.stats?.totalVolume ?? 0)}
-          {duration ? ` · ${duration}` : ""}
-          {total > 0 && (
-            <>
-              {" · "}
-              <span style={{ color: beaten > 0 ? "var(--good)" : "var(--ink-40)" }}>
-                {beaten}/{total} beat
-              </span>
-            </>
-          )}
-        </>
+      const beaten = beatenExercises(workoutForDate, workoutHistory)
+      return (workoutForDate.exercises ?? []).map((exercise, index) =>
+        (exercise.sets ?? []).filter((set) => set.completed).map((): SetMark => (beaten[index] ? "beat" : "done")),
       )
     }
-
-    if ((actualState === "scheduled" || actualState === "activeSession") && displayExercises) {
-      return (
-        <>
-          {displayExercises.length} ex · {plannedSets} sets
-          {lastSameWorkout ? (
-            <>
-              {" · "}
-              <span style={{ color: "var(--ink-95)" }}>{formatK(lastSameWorkout.totalVolume)}</span> to beat
-            </>
-          ) : null}
-        </>
-      )
-    }
-
-    if (actualState === "rest" && currentWeekVolumeSoFar > 0) {
-      return (
-        <>
-          {formatK(currentWeekVolumeSoFar)} this week
-          {previousWeekVolume > 0 && (
-            <>
-              {" · "}
-              <span style={{ color: weekPercent >= 0 ? "var(--good)" : "var(--ink-40)" }}>
-                {weekPercent >= 0 ? "↑" : "↓"}
-                {Math.abs(Math.round(weekPercent))}%
-              </span>
-            </>
-          )}
-        </>
-      )
-    }
-
-    return null
-  })()
-
-  // One action per day state. A completed day sends you to the record; a rest
-  // day still lets you train, but as a deliberate override rather than the
-  // default, so it stays a ghost button.
-  const pinnedAction: { label: string; filled: boolean; onClick: () => void } | null = (() => {
     if (actualState === "activeSession") {
-      return { label: "Resume workout", filled: true, onClick: handleResumeExisting }
+      return (session?.exercises ?? []).map((exercise: any) =>
+        (Array.isArray(exercise?.sets) ? exercise.sets : []).map(
+          (set: any): SetMark => (set?.completed && !isSetIncomplete(set) ? "done" : "open"),
+        ),
+      )
     }
+    return planExercises.map((exercise: any) => Array.from({ length: setCountOf(exercise) }, (): SetMark => "open"))
+  })()
+  // Faces are rebuilt only when what they show changes, so a re-render never
+  // disturbs a drag in progress.
+  const dayKey = `${actualState}|${JSON.stringify(dayMarks)}`
+  const dayShapes = useMemo(
+    () => dayFace(dayMarks, { dimmed: actualState === "rest" }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dayKey],
+  )
+
+  const setsLeft = activeSessionProgress?.remainingSets ?? 0
+  const setsDone = dayMarks.flat().filter((mark) => mark !== "open").length
+  const dial =
+    actualState === "activeSession"
+      ? { value: `${setsLeft}`, label: `${plural(setsLeft, "set", "sets")} left` }
+      : actualState === "completed"
+        ? { value: `${setsDone}`, label: `${plural(setsDone, "set", "sets")} done` }
+        : { value: `${planSets}`, label: `${plural(planSets, "set", "sets")}${actualState === "rest" && nextWorkout ? ` ${nextWorkout.label.startsWith("to") ? "" : "on "}${nextWorkout.label}` : ""}` }
+
+  const daySub = (() => {
     if (actualState === "completed" && workoutForDate) {
-      return {
-        label: "View session",
-        filled: false,
-        onClick: () => router.push(`/history/${workoutForDate.id}`),
-      }
+      const seconds = getWorkoutDurationSeconds(workoutForDate)
+      const range = formatWorkoutTimeRange(workoutForDate)
+      return [seconds !== null ? `Done in ${formatMinutes(seconds)}` : "Done", range].filter(Boolean).join(", ")
+    }
+    if (actualState === "activeSession") {
+      return `In progress, ${setsLeft} ${plural(setsLeft, "set", "sets")} left`
     }
     if (actualState === "rest") {
-      const fallback = scheduledRoutine?.id ?? routinePool[0]?.id ?? null
-      if (!fallback) return null
-      return { label: "Start anyway", filled: false, onClick: () => handleStartWorkout(fallback) }
+      return nextWorkout ? `${splitRoutineName(nextWorkout.routine.name).title} is next, ${nextWorkout.label}` : "Nothing scheduled"
+    }
+    if (isPastDay) return "Planned, not logged"
+    const usual = averageWorkoutDuration
+      ? formatMinutes(averageWorkoutDuration.seconds)
+      : ((scheduledRoutine as { estimatedTime?: string } | null)?.estimatedTime ?? null)
+    return [dayFocus, usual, lastSameWorkout ? `${formatVolume(lastSameWorkout.totalVolume)} to beat` : null]
+      .filter(Boolean)
+      .join(", ")
+  })()
+
+  // ---- Week. Monday to Sunday, with today's unfinished workout counted in.
+  const weeks = useMemo(() => recentWeeks(workoutHistory, WEEKS_SHOWN), [workoutHistory])
+  const liveVolume = isInProgressSessionInCurrentWeek ? inProgressSessionVolume : 0
+  const thisWeek = weeks[WEEKS_SHOWN - 1]
+  const lastWeek = weeks[WEEKS_SHOWN - 2]
+  const thisWeekVolume = thisWeek.volume + liveVolume
+  const weekShapes = useMemo(
+    () => weekFace([...weeks.slice(0, -1).map((week) => week.volume), thisWeekVolume]),
+    [weeks, thisWeekVolume],
+  )
+  // Against last week up to the same day, not against all of it: on a Tuesday
+  // the full week always looks far away. Until today's workout is done the
+  // count stops at yesterday, or last week's would be held against it.
+  const weekPace = (() => {
+    const trainedToday = workoutHistory.some((workout) => getDateKey(new Date(workout.date)) === getDateKey(now))
+    const upTo = new Date(now)
+    if (!trainedToday) upTo.setDate(upTo.getDate() - 1)
+    if (upTo < thisWeek.start) return null
+    return computeWeeklyPace(
+      workoutHistory.map((workout) => ({ date: workout.date, volume: workout.stats?.totalVolume ?? 0 })),
+      upTo,
+    )
+  })()
+  const paceLabel = (() => {
+    if (!weekPace || weekPace.previousVolume <= 0 || weekPace.currentVolume <= 0) return "Lifted this week"
+    const percent = Math.round(weekPace.percent)
+    if (percent === 0) return "This week, level with last week so far"
+    return `This week, ${Math.abs(percent)}% ${percent > 0 ? "ahead of" : "behind"} last week so far`
+  })()
+  const newBestsThisWeek = todayPRs.filter(
+    (pr) => pr.achievedAt && startOfWeek(new Date(pr.achievedAt)).getTime() === thisWeek.start.getTime() && pr.chartData.length > 1,
+  ).length
+  const scheduledThisWeek = Math.max(scheduledSessionsInWeek(now), thisWeek.sessions)
+
+  // ---- Month
+  const monthBlanks = leadingBlankCount(visibleMonth)
+  const selectedKey = getDateKey(selectedDate)
+  const todayKey = getDateKey(now)
+  const monthDays: MonthDay[] = Object.values(daySummaries).map((summary, index) => {
+    const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), index + 1)
+    const selected = summary.dateKey === selectedKey
+    return {
+      key: summary.dateKey,
+      day: index + 1,
+      label: date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
+      status: summary.status,
+      level: summary.level,
+      selected,
+      today: summary.dateKey === todayKey,
+      // First tap picks the day, a second opens it.
+      onSelect: () => (selected ? setFace("day") : handleSelectDate(date)),
+    }
+  })
+  const monthShapes = useMemo(
+    () =>
+      monthFace(
+        Object.values(daySummaries).map((summary) => ({
+          status: summary.status,
+          level: summary.level,
+          selected: summary.dateKey === selectedKey,
+        })),
+        monthBlanks,
+      ),
+    [daySummaries, monthBlanks, selectedKey],
+  )
+  const monthRows: HomeRow[] = (() => {
+    if (!selectedSummary) return [{ key: "pick", label: "Tap a day to see it" }]
+    const name = selectedSummary.routineName ? splitRoutineName(selectedSummary.routineName).title : null
+    const open: HomeRow = {
+      key: "open",
+      label: `${dayOffset === 0 ? "Today" : dateDetail}`,
+      value: name ?? "Rest",
+      onClick: () => setFace("day"),
+      chevron: true,
+    }
+    if (selectedSummary.status === "completed") {
+      return [
+        open,
+        { key: "volume", label: "Volume", value: `${formatVolume(selectedSummary.volume)} lb` },
+        {
+          key: "beat",
+          label: "Beat last time",
+          value: `${selectedSummary.beaten} of ${selectedSummary.total} exercises`,
+          good: selectedSummary.beaten > 0,
+        },
+      ]
+    }
+    if (!name) return [open, { key: "status", label: selectedSummary.status === "empty" ? "Nothing logged" : "Nothing scheduled" }]
+    return [
+      open,
+      {
+        key: "status",
+        label: actualState === "activeSession" ? "In progress" : selectedSummary.status === "empty" ? "Planned, not logged" : "Planned",
+        value: planSets > 0 && actualState !== "rest" ? `${planExercises.length} exercises, ${planSets} sets` : undefined,
+      },
+    ]
+  })()
+
+  // ---- Best. Today's lifts first, then everything else, latest best first.
+  const bests = [...prRows.firstRow, ...prRows.secondRow]
+  const bestPosition = Math.min(bestIndex, Math.max(0, bests.length - 1))
+  const best: PersonalRecord | undefined = bests[bestPosition]
+  const bestName = best?.name
+  const bestSessions = useMemo(
+    () => (bestName ? liftSessions(workoutHistory, bestName) : []),
+    [workoutHistory, bestName],
+  )
+  const bestShapes = useMemo(() => bestFace(bestSessions.map((entry) => entry.strength)), [bestSessions])
+  const bestRows: HomeRow[] = [
+    ...bestSessions
+      .slice(-2)
+      .reverse()
+      .map((entry, index): HomeRow => ({
+        key: `session-${index}`,
+        label: shortDate(new Date(entry.date)),
+        value: `${entry.weight} × ${entry.reps}`,
+      })),
+    ...(best
+      ? [
+          {
+            key: "all",
+            label: "All bests",
+            value: progression.tracked > 0 ? `${progression.up} of ${progression.tracked} going up` : undefined,
+            onClick: () => router.push("/prs"),
+            chevron: true,
+          },
+        ]
+      : []),
+  ]
+
+  const openPlan = () => setShowPlan(true)
+  const dayRows: HomeRow[] = (() => {
+    if (actualState === "completed" && workoutForDate) {
+      const delta = completedComparison?.delta ?? null
+      return [
+        { key: "volume", label: "Volume", value: `${formatVolume(workoutForDate.stats?.totalVolume ?? 0)} lb` },
+        delta === null
+          ? { key: "delta", label: `First ${dayTitle}`, value: "Nothing to compare yet" }
+          : {
+              key: "delta",
+              label: `Against last ${dayTitle}`,
+              value: delta === 0 ? "Matched" : `${delta > 0 ? "+" : "−"}${formatVolume(delta)} lb`,
+              good: delta > 0,
+            },
+        {
+          key: "beat",
+          label: "Beat last time",
+          value: `${selectedSummary?.beaten ?? 0} of ${selectedSummary?.total ?? 0} exercises`,
+          good: (selectedSummary?.beaten ?? 0) > 0,
+        },
+      ]
+    }
+    if (actualState === "activeSession") {
+      const current = (session?.exercises ?? []).find((exercise: any) =>
+        (exercise?.sets ?? []).some((set: any) => !set?.completed || isSetIncomplete(set)),
+      ) as any
+      const done = (current?.sets ?? []).filter((set: any) => set?.completed && !isSetIncomplete(set)).length
+      return [
+        current
+          ? {
+              key: "current",
+              label: getExerciseLabel(current.name),
+              value: `${done} of ${current.sets.length} sets`,
+              onClick: openPlan,
+              chevron: true,
+            }
+          : { key: "current", label: "All sets done", value: "Ready to finish" },
+        { key: "volume", label: "Lifted so far", value: `${formatVolume(inProgressSessionVolume)} lb` },
+        { key: "discard", label: "Discard workout", onClick: () => void handleDiscardActiveWorkout() },
+      ]
+    }
+    if (actualState === "rest") {
+      return [
+        ...(nextWorkout
+          ? [
+              {
+                key: "next",
+                label: `Next, ${nextWorkout.label}`,
+                value: planTitle,
+                onClick: openPlan,
+                chevron: true,
+              },
+            ]
+          : []),
+        ...(isThisWeek
+          ? [
+              { key: "week", label: "This week", value: `${formatVolume(thisWeekVolume)} lb` },
+              { key: "sessions", label: "Workouts", value: `${thisWeek.sessions} of ${scheduledThisWeek}` },
+            ]
+          : []),
+      ]
+    }
+    const rest = planExercises.slice(planExercises.length > 3 ? 2 : 3)
+    const restSets = rest.reduce((sum: number, exercise: any) => sum + setCountOf(exercise), 0)
+    return [
+      ...planExercises.slice(0, planExercises.length > 3 ? 2 : 3).map(
+        (exercise: any, index: number): HomeRow => ({
+          key: `exercise-${index}`,
+          label: getExerciseLabel(exercise.name),
+          value: targetOf(exercise),
+          onClick: openPlan,
+          chevron: rest.length === 0,
+        }),
+      ),
+      ...(rest.length > 0
+        ? [{ key: "more", label: `${rest.length} more`, value: `${restSets} sets`, onClick: openPlan, chevron: true }]
+        : []),
+    ]
+  })()
+
+  const views: Record<HomeFace, HomeFaceView> = {
+    day: {
+      tab: dayOffset === 0 ? "Today" : selectedDate.toLocaleDateString("en-US", { weekday: "short" }),
+      title: dayTitle,
+      ...(isPastDay ? {} : { onTitleClick: () => setShowWorkoutPicker(!showWorkoutPicker), titleMenuOpen: showWorkoutPicker }),
+      sub: daySub,
+      shapes: dayShapes,
+      rows: dayRows,
+    },
+    week: {
+      tab: "Week",
+      title: `${formatVolume(thisWeekVolume)} lb`,
+      titleGood: lastWeek.volume > 0 && thisWeekVolume > lastWeek.volume,
+      sub: paceLabel,
+      shapes: weekShapes,
+      rows: [
+        { key: "last", label: "Last week", value: `${formatVolume(lastWeek.volume)} lb` },
+        {
+          key: "sessions",
+          label: "Workouts",
+          value: `${thisWeek.sessions} of ${scheduledThisWeek}${
+            newBestsThisWeek > 0 ? `, ${newBestsThisWeek} new ${plural(newBestsThisWeek, "best", "bests")}` : ""
+          }`,
+        },
+        { key: "volume", label: "Volume by exercise", onClick: () => router.push("/volume"), chevron: true },
+      ],
+    },
+    month: {
+      tab: "Month",
+      title: visibleMonth.toLocaleDateString("en-US", {
+        month: "long",
+        ...(visibleMonth.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+      }),
+      sub:
+        monthTotals.sessions > 0
+          ? `${monthTotals.sessions} ${plural(monthTotals.sessions, "workout", "workouts")}, ${formatVolume(monthTotals.volume)} lb`
+          : "No workouts logged",
+      shapes: monthShapes,
+      rows: monthRows,
+      stepper: {
+        previousLabel: "Previous month",
+        nextLabel: "Next month",
+        onPrevious: () => handleChangeMonth(-1),
+        onNext: () => handleChangeMonth(1),
+      },
+    },
+    best: {
+      tab: "Best",
+      title: best ? `${best.weight} × ${best.reps}` : "No bests yet",
+      titleGood: Boolean(best),
+      ...(best ? { onTitleClick: () => router.push(`/exercise/${encodeURIComponent(best.name)}`) } : {}),
+      sub: best
+        ? [getExerciseLabel(best.name), best.achievedAt ? relativeDate(best.achievedAt) : null].filter(Boolean).join(", ")
+        : "Your heaviest sets show up here",
+      shapes: bestShapes,
+      rows: bestRows,
+      ...(bests.length > 1
+        ? {
+            stepper: {
+              previousLabel: "Previous exercise",
+              nextLabel: "Next exercise",
+              ...(bestPosition > 0 ? { onPrevious: () => setBestIndex(bestPosition - 1) } : {}),
+              ...(bestPosition < bests.length - 1 ? { onNext: () => setBestIndex(bestPosition + 1) } : {}),
+            },
+          }
+        : {}),
+    },
+  }
+
+  // One action, whichever face is showing. A workout in progress always wins:
+  // it is the thing most likely to have been lost sight of.
+  const action: { label: string; quiet: boolean; onClick: () => void } | null = (() => {
+    if (session) {
+      return {
+        label: `Resume ${splitRoutineName(session.routineName || "workout").title}`,
+        quiet: false,
+        onClick: handleResumeExisting,
+      }
+    }
+    if (actualState === "completed" && workoutForDate) {
+      return { label: "View workout", quiet: true, onClick: () => router.push(`/history/${workoutForDate.id}`) }
+    }
+    if (actualState === "rest") {
+      const routine = nextWorkout?.routine ?? scheduledRoutine ?? routinePool[0] ?? null
+      if (!routine) return null
+      return {
+        label: `Start ${splitRoutineName(routine.name).title} anyway`,
+        quiet: true,
+        onClick: () => handleStartWorkout(routine.id),
+      }
     }
     if (scheduledRoutine?.id) {
       const routineId = scheduledRoutine.id
-      return { label: "Start workout", filled: true, onClick: () => handleStartWorkout(routineId) }
+      return { label: `Start ${dayTitle}`, quiet: false, onClick: () => handleStartWorkout(routineId) }
     }
     return null
   })()
 
-  // The action sits in the page flow, right under the day's numbers. It used
-  // to be pinned above the tab bar on its own black ground, which ate the
-  // bottom of the screen and swallowed the swipes that should scroll the page.
-  const dayAction =
-    pinnedAction && !showWorkoutPicker ? (
-      <button
-        type="button"
-        onClick={pinnedAction.onClick}
-        className="w-full flex items-center justify-center transition-opacity duration-base"
-        data-testid="home-day-action"
-        style={{
-          height: "52px",
-          margin: "4px 0 22px",
-          borderRadius: "var(--radius-xs)",
-          background: pinnedAction.filled ? "#fff" : "transparent",
-          border: pinnedAction.filled ? "none" : "1px solid var(--ink-15)",
-          color: pinnedAction.filled ? "#000" : "var(--ink-90)",
-          fontFamily: "var(--font-label)",
-          fontSize: "13px",
-          fontWeight: 600,
-          letterSpacing: "0.18em",
-          textTransform: "uppercase",
-        }}
-      >
-        {pinnedAction.label}
-      </button>
-    ) : null
+  const changeFace = (next: HomeFace) => {
+    setShowWorkoutPicker(false)
+    setFace(next)
+  }
+
+  // Until the schedule and history are read, the day looks like a rest day.
+  // Say nothing rather than something wrong; it is a frame or two.
+  const knowsTheDay =
+    routinePool.length > 0 && !(actualState === "scheduled" && !scheduledRoutine && baseScheduledRoutine)
+  if (knowsTheDay) hasOpenedRef.current = true
 
   // A cold start that is being redirected back into the active workout paints
   // the session screen next; showing the home screen for those few frames would
   // be the same jarring "replaced my place" flash the redirect exists to fix.
-  if (isRestoringSession) {
-    return (
-      <div
-        className="min-h-screen"
-        style={{
-          background: "var(--background)",
-        }}
-      />
-    )
+  if (isRestoringSession || !hasOpenedRef.current) {
+    return <main style={{ minHeight: "var(--app-vh)", background: "#000" }} />
   }
 
   return (
@@ -1598,797 +1655,202 @@ export default function Home() {
         onDismiss={dismissWorkoutAlert}
         onClose={() => setShowAlertsSheet(false)}
       />
-      <main
-        className="relative flex flex-col"
-        style={{
-          // Home scrolls as one surface now. It used to be a fixed-height column
-          // with overflow hidden, which was fine for the old compact header but
-          // clipped the day panel outright once the calendar was above it — the
-          // page simply ended mid-content with no way to scroll. Growing past
-          // the viewport lets the document scroll, so the grid scrolls away with
-          // the panel the way the handoff describes.
-          minHeight: "var(--app-vh)",
-          // The calendar carries the top safe-area inset itself, so adding it
-          // here as well left a dead band above the month header.
-          paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + var(--ios-tabbar-clearance))",
-          background: "var(--background)",
-        }}
-      >
-        {devModeEnabled && (
-          <div className="px-5 pb-4 flex-shrink-0">
-            <div className="flex gap-2 overflow-x-auto" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
-              {(["scheduled", "rest", "completed", "activeSession"] as DayState[]).map((state) => (
-                <button
-                  key={state}
-                  onClick={() => setUiStateOverride(uiStateOverride === state ? null : state)}
-                  className="flex-shrink-0 transition-all duration-base"
-                  style={{
-                    background: uiStateOverride === state ? "var(--ink-06)" : "var(--ink-02)",
-                    border: uiStateOverride === state ? "1px solid var(--ink-15)" : "1px solid var(--ink-08)",
-                    borderRadius: "var(--radius-flat)",
-                    padding: "6px 10px",
-                  }}
-                  type="button"
-                >
-                  <span
-                    className={uiStateOverride === state ? "text-ink-70" : "text-ink-50"}
-                    style={{ fontSize: "8px", fontWeight: 600, letterSpacing: "0.05em", fontFamily: "var(--font-label)" }}
-                  >
-                    {state.toUpperCase()}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {/* Month heat calendar — Home's primary navigation. Tapping a cell sets
-            the selected day; the panel below re-renders for it. */}
-        <div className="flex-shrink-0 band-enter">
-          <MonthHeatCalendar
-            month={visibleMonth}
-            selectedDate={selectedDate}
-            summaries={daySummaries}
-            onSelectDate={handleSelectDate}
-            onChangeMonth={handleChangeMonth}
-            summaryLabel={`${monthTotals.sessions} ${plural(monthTotals.sessions, "session", "sessions")} · ${formatK(currentWeekVolumeSoFar)} wk`}
-            headerAccessory={
-              // The alert flag sits in the header row. It used to be fixed at
-              // the top-right beside the settings gear; once settings moved
-              // to the tab bar it floated over this row's summary text.
-              workoutAlerts.length > 0 ? (
-                <button
-                  onClick={() => setShowAlertsSheet(true)}
-                  className="tap-target inline-flex items-center"
-                  style={{
-                    gap: "6px",
-                    background: "transparent",
-                    border: "none",
-                    padding: 0,
-                    cursor: "pointer",
-                    fontSize: "11px",
-                    color: "var(--ink-70)",
-                    flexShrink: 0,
-                  }}
-                  aria-label={`${workoutAlerts.length} flagged ${plural(workoutAlerts.length, "exercise", "exercises")}`}
-                  type="button"
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: "6px",
-                      height: "6px",
-                      borderRadius: "50%",
-                      background: workoutAlerts.some((a) => a.tier === 1) ? "#EF4444" : "var(--warn)",
-                    }}
-                  />
-                  {workoutAlerts.length}
-                </button>
-              ) : null
-            }
-          />
-        </div>
 
-        <div
-          className="relative z-50 flex-shrink-0"
-          style={{ background: "var(--background)", marginTop: "26px" }}
-        >
-        <div className="px-5 pb-4">
-        <div className="band-enter">
-          {/* Day band: which day you are looking at, and what state it is in. */}
-          <div className="flex items-center gap-3" style={{ marginBottom: "2px" }}>
-            <button
-              onClick={handleDevModeActivation}
-              className="select-none text-left flex-shrink-0"
-              style={{
-                fontSize: "9px",
-                fontWeight: 600,
-                letterSpacing: "0.2em",
-                fontFamily: "var(--font-label)",
-                color: "var(--ink-50)",
-                background: "transparent",
-                border: "none",
-                padding: 0,
-                cursor: "default",
-              }}
-              type="button"
-            >
-              <span style={{ color: "var(--ink-70)" }}>
-                {selectedDate.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase()}
-              </span>
-              {" · "}
-              {selectedDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase()}
-              {" · "}
-              <span data-testid="selected-day-label">{relativeDayLabel}</span>
-            </button>
-            <div style={{ flex: 1, height: "1px", background: "var(--ink-08)" }} />
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {actualState === "completed" && (
-                <div
-                  style={{
-                    width: "5px",
-                    height: "5px",
-                    borderRadius: "50%",
-                    background: "var(--good)",
-                    boxShadow: "0 0 6px rgba(52, 211, 153, 0.5)",
-                  }}
-                />
-              )}
-              {actualState === "activeSession" && (
-                <div
-                  style={{
-                    width: "5px",
-                    height: "5px",
-                    borderRadius: "50%",
-                    background: "var(--ink-50)",
-                  }}
-                />
-              )}
-              <span
-                style={{
-                  fontSize: "9.5px",
-                  fontWeight: 600,
-                  letterSpacing: "0.16em",
-                  fontFamily: "var(--font-label)",
-                  color: "var(--ink-50)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {actualState === "completed"
-                  ? "COMPLETE"
-                  : actualState === "activeSession"
-                    ? `IN PROGRESS${activeSessionProgress ? ` · ${activeSessionProgress.remainingSets} ${plural(activeSessionProgress.remainingSets, "SET LEFT", "SETS LEFT")}` : ""}`
-                    : actualState === "rest"
-                      ? "REST DAY"
-                      : "SCHEDULED"}
-              </span>
-            </div>
-          </div>
-
-          {/* Title row: the routine, and the day's numbers on the right. */}
-          <div className="flex items-end justify-between gap-3">
-            <button
-              onClick={() => !isPastDay && setShowWorkoutPicker(!showWorkoutPicker)}
-              disabled={isPastDay}
-              className="text-left transition-opacity duration-base hover:opacity-80 flex items-center gap-2 disabled:opacity-100 disabled:cursor-default"
-            >
-              <h1
-                className="text-white"
-                style={{
-                  fontSize: "38px",
-                  fontWeight: 500,
-                  letterSpacing: "-0.02em",
-                  lineHeight: "1.05",
-                }}
-              >
-                {selectedTitle}
-              </h1>
-              {!isPastDay && (
-                <ChevronDown
-                  size={20}
-                  strokeWidth={1.5}
-                  className="text-ink-50 mt-2 transition-transform duration-base"
-                  style={{
-                    transform: showWorkoutPicker ? "rotate(180deg)" : "rotate(0deg)",
-                  }}
-                />
-              )}
-            </button>
-            {dayMetaLine && (
+      <HomeScreen
+        face={face}
+        onFaceChange={changeFace}
+        views={views}
+        dateLabel={dateLabel}
+        dateDetail={Math.abs(dayOffset) <= 1 ? dateDetail : shortDate(selectedDate)}
+        onDateTap={handleDevModeActivation}
+        onToday={dayOffset === 0 ? undefined : () => handleSelectDate(new Date())}
+        flags={
+          workoutAlerts.length > 0
+            ? {
+                count: workoutAlerts.length,
+                urgent: workoutAlerts.some((alert) => alert.tier === 1),
+                label: `${workoutAlerts.length} flagged ${plural(workoutAlerts.length, "exercise", "exercises")}`,
+                onClick: () => setShowAlertsSheet(true),
+              }
+            : null
+        }
+        onHistory={() => router.push("/history")}
+        onSettings={() => router.push("/settings")}
+        dial={dial}
+        weekLabels={weeks.map((week) => shortDate(week.start))}
+        weekSummary={weeks
+          .map((week, index) =>
+            index === WEEKS_SHOWN - 1
+              ? `This week ${formatVolume(thisWeekVolume)} pounds.`
+              : `Week of ${shortDate(week.start)} ${formatVolume(week.volume)} pounds.`,
+          )
+          .join(" ")}
+        month={{ days: monthDays, blanks: monthBlanks }}
+        action={action}
+        titleMenu={
+          showWorkoutPicker && !isPastDay && face === "day" ? (
+            <>
+              {/* A UIMenu dims what it covers rather than sliding a tray in. */}
               <div
-                className="flex-shrink-0 text-right"
-                style={{
-                  fontSize: "12px",
-                  color: "var(--ink-50)",
-                  marginBottom: "6px",
-                }}
-              >
-                {dayMetaLine}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {showWorkoutPicker && !isPastDay && (
-          <>
-            {/* A UIMenu dims what it covers rather than sliding a tray in. */}
-            <div
-              className="fixed inset-0 z-[70]"
-              onClick={() => setShowWorkoutPicker(false)}
-              style={{ background: "rgba(0, 0, 0, 0.35)" }}
-            />
-            <div
-              role="menu"
-              className="ios-menu"
-              style={{ top: "100%", left: "20px", width: "290px", marginTop: "8px" }}
-            >
-              {/* The menu edits the selected day, not necessarily today, so it
-                  names the day it is about to change. */}
-              <div className="ios-menu__header">
-                {selectedDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · routine
-              </div>
-              {routineMenuOptions.map((option) => {
-                const isSelected =
-                  option.value === "rest" ? pickerRestSelected : pickerRoutineId === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isSelected}
-                    className="ios-menu__item"
-                    style={{ minHeight: "56px" }}
-                    onClick={() => {
-                      setShowWorkoutPicker(false)
-                      void handleSelectWorkoutType(option.value === "rest" ? null : option.value)
-                    }}
-                  >
-                    <span style={{ minWidth: 0, flex: "1 1 auto" }}>
-                      <span style={{ display: "block" }}>{option.label}</span>
-                      {option.detail ? (
-                        <span
-                          style={{
-                            display: "block",
-                            fontSize: "13px",
-                            color: "var(--ink-50)",
-                            marginTop: "2px",
-                          }}
-                        >
-                          {option.detail}
-                        </span>
-                      ) : null}
-                    </span>
-                    {isSelected ? <Check size={18} strokeWidth={2.4} /> : null}
-                  </button>
-                )
-              })}
-            </div>
-          </>
-        )}
-      </div>
-
-      <div style={{ paddingBottom: "0px" }}>
-        {/* Program-message slot — one line hosts every program state (active
-            deload, deload complete, and future states) via AktProgramMessageLine.
-            The slot reserves its space in all states so nothing reflows. */}
-        {isDeload && deloadEndsAt ? (
-          <AktProgramMessageLine
-            tone="warn"
-            messageKey={`deload-active:${deloadEndsAt.toISOString()}`}
-            message={`Deload week active · ends ${deloadEndsAt.toLocaleDateString("en-US", {
-              weekday: "short",
-              month: "short",
-              day: "numeric",
-            })}`}
-          />
-        ) : showDeloadCompleteBanner ? (
-          <AktProgramMessageLine
-            tone="neutral"
-            messageKey="deload-complete"
-            message="Deload complete — back to full training"
-            onDismiss={dismissDeloadCompleteBanner}
-          />
-        ) : (
-          <AktProgramMessageLine message={null} />
-        )}
-
-        {globalCoachNotes.length > 0 && (
-          <div className="px-5 mb-5 band-enter" style={{ animationDelay: "40ms" }}>
-            <CoachNoteList
-              notes={globalCoachNotes}
-              onDismiss={dismissCoachNote}
-              label="From your coach"
-            />
-          </div>
-        )}
-
-        {/* Band 1 — the day itself. One flat band; the identical BandHeader
-            anatomy carries the comparison chip for every state. */}
-        <div className="px-5 mb-6 band-enter" style={{ animationDelay: "70ms" }}>
-          <BandHeader label={relativeDayLabel}>
-            {actualState === "completed" && workoutForDate && completedComparison ? (
-              <DeltaChip
-                tone={completedComparison.delta > 0 ? "good" : "neutral"}
-                // No arrow on an exact match: "↓ 0 0%" read as a drop.
-                arrow={
-                  completedComparison.delta > 0 ? "up" : completedComparison.delta < 0 ? "down" : undefined
-                }
-                value={
-                  completedComparison.delta > 0
-                    ? `+${formatK(completedComparison.delta)}`
-                    : completedComparison.delta < 0
-                      ? formatK(completedComparison.delta)
-                      : "MATCHED"
-                }
-                pct={completedComparison.delta !== 0 ? `${Math.abs(completedComparison.percent).toFixed(0)}%` : undefined}
-                context={`VS LAST ${deriveWorkoutType(workoutForDate.name).toUpperCase()} · ${getRelativeDateAbbrev(completedComparison.prevDate)}`}
+                className="fixed inset-0 z-[70]"
+                onClick={() => setShowWorkoutPicker(false)}
+                style={{ background: "rgba(0, 0, 0, 0.35)" }}
               />
-            ) : (actualState === "scheduled" || actualState === "activeSession") && lastSameWorkout ? (
-              <button
-                onClick={() => router.push(`/history/${lastSameWorkout.id}`)}
-                className="tap-target"
-                style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer" }}
-                type="button"
-              >
-                <DeltaChip
-                  tone="neutral"
-                  value={formatK(lastSameWorkout.totalVolume)}
-                  context={`LAST ${selectedTitle.toUpperCase()} · TO BEAT · ${getRelativeDateAbbrev(lastSameWorkout.date)}`}
-                />
-              </button>
-            ) : null}
-          </BandHeader>
-
-          {actualState === "completed" && workoutForDate && (
-            <>
               <div
-                className="flex items-baseline"
-                style={{ gap: "28px", marginBottom: isCompactExerciseList ? "12px" : "16px" }}
+                role="menu"
+                className="ios-menu"
+                style={{ top: "66px", left: "20px", width: "290px", maxHeight: "min(60vh, 520px)", overflowY: "auto" }}
               >
-                <StatUnit value={formatK(workoutForDate.stats.totalVolume)} unit="LB" label="VOLUME" />
-                <StatUnit
-                  value={`${workoutForDate.exercises?.length ?? 0}`}
-                  label={plural(workoutForDate.exercises?.length ?? 0, "EXERCISE", "EXERCISES")}
-                />
-                {(() => {
-                  const durationSecs = getWorkoutDurationSeconds(workoutForDate)
-                  if (durationSecs === null) return null
-                  const { value, unit } = formatDurationStat(durationSecs)
-                  return <StatUnit value={value} unit={unit} label="DURATION" />
-                })()}
-                {completedComparison && completedComparison.compared > 0 && (
-                  <StatUnit
-                    value={`${completedComparison.beaten}`}
-                    unit={`OF ${completedComparison.compared}`}
-                    label="BEATEN"
-                  />
-                )}
-              </div>
-
-              {(() => {
-                const timeRange = formatWorkoutTimeRange(workoutForDate)
-                if (!timeRange) return null
-                return (
-                  <div
-                    style={{
-                      fontFamily: "var(--font-label)",
-                      fontSize: "10px",
-                      fontWeight: 400,
-                      letterSpacing: "0.06em",
-                      color: "var(--ink-50)",
-                      marginBottom: isCompactExerciseList ? "12px" : "16px",
-                    }}
-                  >
-                    {timeRange}
-                  </div>
-                )
-              })()}
-
-              {dayAction}
-
-              {displayExercises && displayExercises.length > 0 && (
-                <div style={{ marginBottom: "14px" }}>
-                  {displayExercises.map((exercise: any, index: number) => (
-                    <ReceiptRow
-                      key={exercise.id ?? `${exercise.name}-${index}`}
-                      index={index}
-                      name={getExerciseLabel(exercise.name)}
-                      right={`${exercise.targetSets ?? exercise.sets?.length ?? 0} ${plural(exercise.targetSets ?? exercise.sets?.length ?? 0, "set", "sets")}`}
-                      compact={isCompactExerciseList}
-                    />
-                  ))}
-                </div>
-              )}
-
-            </>
-          )}
-
-          {actualState === "rest" && !weeklyReview && (
-            <div
-              className="text-center"
-              style={{ fontSize: "11px", fontWeight: 400, letterSpacing: "0.01em", color: "var(--ink-20)", padding: "24px 0" }}
-            >
-              Rest day — no workout scheduled
-            </div>
-          )}
-
-          {actualState === "rest" && weeklyReview && (
-            <div style={{ marginBottom: "20px" }}>
-              <div
-                style={{
-                  fontSize: "9px",
-                  fontWeight: 600,
-                  letterSpacing: "0.16em",
-                  fontFamily: "var(--font-label)",
-                  color: "var(--ink-50)",
-                  marginBottom: "4px",
-                }}
-              >
-                {weeklyReview.variant === "review" ? "WEEK IN REVIEW" : "WEEK SO FAR"}
-              </div>
-              <div style={{ fontSize: "11px", fontWeight: 400, color: "var(--ink-50)", marginBottom: "14px" }}>
-                {weeklyReview.variant === "review"
-                  ? "How the week went"
-                  : "How the week is going so far"}
-              </div>
-
-              <div className="flex items-baseline" style={{ gap: "28px" }}>
-                <StatUnit value={`${weeklyReview.sessions}`} label="SESSIONS" />
-                <StatUnit
-                  value={formatK(weeklyReview.volume)}
-                  unit="LB"
-                  label={weeklyReview.variant === "review" ? "VOLUME" : "VOLUME SO FAR"}
-                />
-                {weeklyReview.variant === "review" && (
-                  <StatUnit value={`${weeklyReview.prCount}`} label="PRS" />
-                )}
-              </div>
-
-              {weeklyReview.previousVolume > 0 && (
-                <div style={{ marginTop: "14px" }}>
-                  <DeltaChip
-                    tone={weeklyReview.wowPercent > 0 ? "good" : "neutral"}
-                    arrow={weeklyReview.wowPercent >= 0 ? "up" : "down"}
-                    value={`${Math.abs(Math.round(weeklyReview.wowPercent))}%`}
-                    context={weeklyReview.variant === "review" ? "VS LAST WEEK" : "VS LAST WEEK'S PACE"}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {actualState === "rest" && dayAction}
-
-          {actualState === "rest" && nextWorkout && (() => {
-            const exercises = nextWorkout.routine.exercises ?? []
-            const compact = exercises.length >= 9
-            return (
-              <div>
-                <BandHeader label={`UP NEXT · ${nextWorkout.label}`}>
-                  <span style={{ fontSize: "10px", fontWeight: 400, color: "var(--ink-50)", whiteSpace: "nowrap" }}>
-                    {deriveWorkoutType(nextWorkout.routine.name)}
-                  </span>
-                </BandHeader>
-                <div>
-                  {exercises.map((exercise: any, index: number) => {
-                    const last = lastPerformanceByExercise.get(normalizeExerciseName(exercise.name))
-                    return (
-                      <ReceiptRow
-                        key={exercise.id ?? `${exercise.name}-${index}`}
-                        index={index}
-                        name={getExerciseLabel(exercise.name)}
-                        right={`${exercise.targetSets ?? exercise.sets ?? 0} × ${exercise.targetReps ?? exercise.reps ?? "-"}`}
-                        hint={
-                          last
-                            ? `last ${last.weight}×${last.reps}${last.standsOut ? ` · set ${last.ordinal}` : ""}`
-                            : null
-                        }
-                        compact={compact}
-                      />
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })()}
-
-          {(actualState === "scheduled" || actualState === "activeSession") && displayExercises && (
-            <>
-              <div
-                className="flex items-baseline"
-                style={{ gap: "28px", marginBottom: isCompactExerciseList ? "12px" : "16px" }}
-              >
-                <StatUnit
-                  value={`${displayExercises.length}`}
-                  label={plural(displayExercises.length, "EXERCISE", "EXERCISES")}
-                />
-                {(() => {
-                  const setsPlanned =
-                    actualState === "activeSession" && activeSessionProgress
-                      ? activeSessionProgress.totalSets
-                      : plannedSets
+                {/* The menu edits the selected day, not necessarily today, so it
+                    names the day it is about to change. */}
+                <div className="ios-menu__header">{shortDate(selectedDate)} · routine</div>
+                {routineMenuOptions.map((option) => {
+                  const isSelected =
+                    option.value === "rest" ? pickerRestSelected : pickerRoutineId === option.value
                   return (
-                    <StatUnit
-                      value={`${setsPlanned}`}
-                      label={plural(setsPlanned, "SET PLANNED", "SETS PLANNED")}
-                    />
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isSelected}
+                      className="ios-menu__item"
+                      style={{ minHeight: "56px" }}
+                      onClick={() => {
+                        setShowWorkoutPicker(false)
+                        void handleSelectWorkoutType(option.value === "rest" ? null : option.value)
+                      }}
+                    >
+                      <span style={{ minWidth: 0, flex: "1 1 auto" }}>
+                        <span style={{ display: "block" }}>{option.label}</span>
+                        {option.detail ? (
+                          <span
+                            style={{
+                              display: "block",
+                              fontSize: "13px",
+                              color: "var(--ink-50)",
+                              marginTop: "2px",
+                            }}
+                          >
+                            {option.detail}
+                          </span>
+                        ) : null}
+                      </span>
+                      {isSelected ? <Check size={18} strokeWidth={2.4} /> : null}
+                    </button>
                   )
-                })()}
-                {actualState === "activeSession" && activeSessionProgress && (
-                  <StatUnit
-                    value={`${activeSessionProgress.remainingSets}`}
-                    label={plural(activeSessionProgress.remainingSets, "SET LEFT", "SETS LEFT")}
-                  />
-                )}
-                {averageWorkoutDuration && (() => {
-                  const { value, unit } = formatDurationStat(averageWorkoutDuration.seconds)
-                  return <StatUnit value={value} unit={unit} label="AVG TIME" />
-                })()}
+                })}
               </div>
-
-              {dayAction}
-
-              {/* Only the first few rows show by default; the rest are one
-                  tap away. */}
-              <div style={{ marginBottom: "14px" }}>
-                {(showAllExercises ? displayExercises : displayExercises.slice(0, DAY_PANEL_ROW_LIMIT)).map(
-                  (exercise: any, index: number) => {
-                    const last = lastPerformanceByExercise.get(normalizeExerciseName(exercise.name))
-                    return (
-                      <ReceiptRow
-                        key={exercise.id ?? `${exercise.name}-${index}`}
-                        index={index}
-                        name={getExerciseLabel(exercise.name)}
-                        right={`${exercise.targetSets ?? exercise.sets ?? 0} × ${exercise.targetReps ?? exercise.reps ?? "-"}`}
-                        hint={
-                          last
-                            ? `last ${last.weight}×${last.reps}${last.standsOut ? ` · set ${last.ordinal}` : ""}`
-                            : null
-                        }
-                        compact={isCompactExerciseList}
-                      />
-                    )
-                  },
-                )}
-                {!showAllExercises && displayExercises.length > DAY_PANEL_ROW_LIMIT && (
+            </>
+          ) : null
+        }
+        notices={
+          <>
+            {devModeEnabled ? (
+              <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingTop: 8 }}>
+                {(["scheduled", "rest", "completed", "activeSession"] as DayState[]).map((state) => (
+                  <button
+                    key={state}
+                    type="button"
+                    className="cluster-pill"
+                    aria-pressed={uiStateOverride === state}
+                    style={{ flexShrink: 0, padding: "0 12px", fontSize: 13, opacity: uiStateOverride === state ? 1 : 0.6 }}
+                    onClick={() => setUiStateOverride(uiStateOverride === state ? null : state)}
+                  >
+                    {state}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {isDeload && deloadEndsAt ? (
+              <p style={{ fontSize: 15, lineHeight: "21px", paddingTop: 4, color: "var(--warn)" }}>
+                Deload week, ends{" "}
+                {deloadEndsAt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+              </p>
+            ) : showDeloadCompleteBanner ? (
+              <div className="home-notice">
+                <span>Deload done, back to full training</span>
+                <button type="button" onClick={dismissDeloadCompleteBanner} className="cluster-pill" style={{ minHeight: 36 }}>
+                  Got it
+                </button>
+              </div>
+            ) : null}
+            {/* scope="global" notes are for the block as a whole, so they stay
+                put while the faces change. */}
+            {globalCoachNotes.length > 0 ? (
+              <CoachNoteList
+                tile
+                notes={globalCoachNotes}
+                onDismiss={dismissCoachNote}
+                style={{ marginTop: 10, maxHeight: 116, overflowY: "auto" }}
+              />
+            ) : null}
+          </>
+        }
+        banner={
+          // The session belongs to the day it was started on. Anywhere else,
+          // say what is running and offer the way back to it.
+          session && actualState !== "activeSession" ? (
+            <div className="home-notice" data-testid="session-banner">
+              <span className="home-line">
+                {splitRoutineName(session.routineName || "Workout").title} in progress
+              </span>
+              <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                {!isSessionDay ? (
                   <button
                     type="button"
-                    onClick={() => setShowAllExercises(true)}
-                    className="tap-target"
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      padding: "10px 0 0 32px",
-                      fontSize: "11px",
-                      color: "var(--ink-50)",
-                      cursor: "pointer",
+                    className="cluster-pill"
+                    onClick={() => {
+                      goToSessionDay()
+                      setFace("day")
                     }}
+                    style={{ padding: "0 12px" }}
                   >
-                    + {displayExercises.length - DAY_PANEL_ROW_LIMIT} more
+                    View day
                   </button>
-                )}
-              </div>
-
-              {actualState === "activeSession" && (
-                <button
-                  className="w-full mt-3 transition-all duration-base"
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    padding: "12px",
-                    color: "var(--ink-50)",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.color = "var(--ink-70)"
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.color = "var(--ink-40)"
-                  }}
-                  onClick={handleDiscardActiveWorkout}
-                >
-                  <span style={{ fontSize: "11px", fontWeight: 400, letterSpacing: "0.02em", color: "inherit" }}>
-                    Discard Active Workout
-                  </span>
+                ) : null}
+                <button type="button" className="cluster-pill" onClick={handleDiscardActiveWorkout} style={{ padding: "0 12px" }}>
+                  Discard
                 </button>
-              )}
-            </>
-          )}
-        </div>
-
-      </div>
-      </div>
-
-      <div
-        className="px-5 mt-0 flex-shrink-0 band-enter"
-        style={{ animationDelay: "140ms" }}
-        onTouchStart={(event) => event.stopPropagation()}
-        onTouchMove={(event) => event.stopPropagation()}
-        onTouchEnd={(event) => event.stopPropagation()}
-        onTouchStartCapture={(event) => event.stopPropagation()}
-        onTouchMoveCapture={(event) => event.stopPropagation()}
-        onTouchEndCapture={(event) => event.stopPropagation()}
-      >
-        <BandHeader label="THIS WEEK">
-          {canCompareWeekOverWeek && currentWeekVolumeSoFar > 0 && previousWeekVolume > 0 ? (
-            <DeltaChip
-              tone={weekDelta > 0 ? "good" : "neutral"}
-              arrow={weekDelta > 0 ? "up" : "down"}
-              value={formatK(weekDelta)}
-              pct={`${Math.abs(weekPercent).toFixed(0)}%`}
-              context="WK/WK"
-            />
-          ) : !canCompareWeekOverWeek ? (
-            <DeltaChip tone="neutral" value={formatK(previousWeekVolume)} context="PREV 7D" />
-          ) : null}
-        </BandHeader>
-        <button
-          className="w-full text-left transition-opacity duration-base"
-          onClick={() => router.push("/volume")}
-          style={{ background: "transparent", border: "none", padding: 0 }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.opacity = "0.85"
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.opacity = "1"
-          }}
-          type="button"
-        >
-          <div style={{ marginBottom: "10px" }}>
-            <StatUnit
-              value={formatK(currentWeekVolumeSoFar)}
-              unit="LB"
-              label={`VOLUME · WK OF ${weekOfLabel}`}
-            />
-          </div>
-          <Sparkline data={weeklyVolumesForCard} height={56} live domainPadding={5000} />
-        </button>
-      </div>
-
-      {todayPRs.length > 0 && (
-        <div
-          className="flex-shrink-0 pb-4 band-enter"
-          style={{ animationDelay: "210ms" }}
-          data-testid="pr-section"
-          onTouchStart={(event) => event.stopPropagation()}
-          onTouchMove={(event) => event.stopPropagation()}
-          onTouchEnd={(event) => event.stopPropagation()}
-          onTouchStartCapture={(event) => event.stopPropagation()}
-          onTouchMoveCapture={(event) => event.stopPropagation()}
-          onTouchEndCapture={(event) => event.stopPropagation()}
-        >
-          <div className="px-5">
-            <BandHeader label="ALL-TIME">
-              {progression.tracked > 0 && (
-                <DeltaChip
-                  tone={progression.up >= progression.down ? "good" : "neutral"}
-                  arrow={progression.up >= progression.down ? "up" : "down"}
-                  value={`${progression.up} OF ${progression.tracked}`}
-                  context="EXERCISES UP"
-                />
-              )}
-            </BandHeader>
-          </div>
-
-          <div
-            className="flex gap-3 overflow-x-auto px-5"
-            data-scroll-x="pr-cards-row-1"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none", WebkitOverflowScrolling: "touch" }}
-          >
-            {[...prRows.firstRow, ...prRows.secondRow].map((pr) => (
-              <AllTimePRCard
-                key={`pr-${pr.name}`}
-                exercise={pr.name}
-                reps={pr.reps}
-                weight={pr.weight}
-                details={pr.achievedAt ? getRelativeDate(pr.achievedAt) : ""}
-                chartData={pr.chartData || []}
-                trendPct={pr.trendPct}
-                onClick={() => router.push(`/exercise/${encodeURIComponent(pr.name)}`)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* The dock is the only way back to a live session from a day that isn't
-          rendering it. A completed workout on the session's own day outranks
-          "activeSession" in actualState, so keying off isSessionDay alone left
-          the session with no reachable controls at all. */}
-      {session && actualState !== "activeSession" && (
-        <div
-          className="fixed left-0 right-0 z-[70] px-5"
-          // Stacks above the pinned day action, which itself clears the tab bar:
-          // 116pt of clearance + the 56pt button + a 12pt gap.
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 184px)" }}
-        >
-          <div
-            className="flex items-center gap-3"
-            style={{
-              background: "var(--card)",
-              border: "1px solid var(--ink-12)",
-              borderRadius: "var(--radius-flat)",
-              padding: "12px 14px",
-              boxShadow: "0 12px 40px rgba(0, 0, 0, 0.5)",
-            }}
-          >
-            <div className="flex-1 min-w-0 text-left">
-              <div
-                style={{
-                  fontSize: "9.5px",
-                  fontWeight: 600,
-                  letterSpacing: "0.16em",
-                  fontFamily: "var(--font-label)",
-                  color: "var(--ink-50)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                IN PROGRESS
-                {sessionDayLabel ? ` · ${sessionDayLabel}` : ""}
-              </div>
-              <div
-                className="truncate"
-                style={{ fontSize: "12px", fontWeight: 400, letterSpacing: "0.01em", marginTop: "2px", color: "var(--ink-90)" }}
-              >
-                {session.routineName || "Workout"}
-              </div>
-            </div>
-            {!isSessionDay && (
-              <button
-                onClick={goToSessionDay}
-                className="flex-shrink-0 transition-colors duration-base"
-                style={{ background: "transparent", border: "none", padding: "6px 4px", fontSize: "10px", fontWeight: 400, color: "var(--ink-50)" }}
-                type="button"
-              >
-                View day
-              </button>
-            )}
-            <button
-              onClick={handleDiscardActiveWorkout}
-              className="flex-shrink-0 transition-colors duration-base"
-              style={{ background: "transparent", border: "none", padding: "6px 4px", fontSize: "10px", fontWeight: 400, color: "var(--ink-50)" }}
-              type="button"
-            >
-              Discard
-            </button>
-            <button
-              onClick={handleResumeExisting}
-              className="flex-shrink-0 transition-all duration-base"
-              style={{
-                background: "var(--ink-08)",
-                border: "1px solid var(--ink-15)",
-                borderRadius: "var(--radius-flat)",
-                padding: "8px 14px",
-              }}
-              type="button"
-            >
-              <span style={{ fontSize: "11px", fontWeight: 500, letterSpacing: "0.02em", color: "var(--ink-90)" }}>
-                Resume
               </span>
-            </button>
-          </div>
-        </div>
-      )}
+            </div>
+          ) : null
+        }
+      />
+
+      <PlanSheet
+        open={showPlan}
+        onOpenChange={setShowPlan}
+        title={planTitle}
+        exercises={planExercises.map((exercise: any, index: number) => {
+          const last = lastPerformanceByExercise.get(normalizeExerciseName(exercise.name))
+          return {
+            key: exercise.id ?? `${exercise.name}-${index}`,
+            name: getExerciseLabel(exercise.name),
+            target: targetOf(exercise),
+            last: last ? `${last.weight} × ${last.reps}${last.standsOut ? `, set ${last.ordinal}` : ""}` : null,
+          }
+        })}
+        lastTime={
+          lastSameWorkout
+            ? {
+                label: `Last time, ${relativeDate(lastSameWorkout.date)}`,
+                value: `${formatVolume(lastSameWorkout.totalVolume)} lb`,
+                onClick: () => router.push(`/history/${lastSameWorkout.id}`),
+              }
+            : null
+        }
+      />
 
       <AlertDialog open={showConflictDialog} onOpenChange={setShowConflictDialog}>
         <AlertDialogContent
           className="border-0"
-          style={{
-            background: "rgba(10, 10, 12, 0.96)",
-            borderRadius: "var(--radius-2xl)",
-            boxShadow: "0 30px 80px rgba(0, 0, 0, 0.45)",
-            padding: "24px",
-          }}
+          style={{ background: "var(--tile)", borderRadius: "var(--radius-tile)", padding: "24px" }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle
-              className="text-white"
-              style={{ fontSize: "18px", fontWeight: 500, letterSpacing: "-0.01em" }}
-            >
+            <AlertDialogTitle style={{ fontSize: "20px", fontWeight: 500, letterSpacing: "-0.01em" }}>
               Active Workout Detected
             </AlertDialogTitle>
-            <AlertDialogDescription
-              className="text-ink-50"
-              style={{ fontSize: "12px", fontWeight: 400, letterSpacing: "0.01em", lineHeight: "1.5" }}
-            >
+            <AlertDialogDescription style={{ fontSize: "15px", lineHeight: "21px", color: "var(--ink-70)" }}>
               You have an active workout in progress ({session?.routineName || "Workout"}). Would you like to resume it
               or start a new workout? Starting a new workout will discard your current progress.
             </AlertDialogDescription>
@@ -2397,240 +1859,30 @@ export default function Home() {
             <AlertDialogAction
               onClick={handleResumeExisting}
               className="w-full"
-              style={{
-                background: "var(--ink-08)",
-                border: "1px solid var(--ink-15)",
-                borderRadius: "var(--radius-xs)",
-                padding: "12px",
-              }}
+              uppercase={false}
+              style={{ background: "#fff", color: "#000", borderRadius: "999px", fontSize: "17px" }}
             >
-              <span className="text-ink-90" style={{ fontSize: "12px", fontWeight: 500, letterSpacing: "0.02em" }}>
-                Resume Existing
-              </span>
+              Resume Existing
             </AlertDialogAction>
             <AlertDialogAction
               onClick={handleDiscardExisting}
               className="w-full"
-              style={{
-                background: "var(--ink-04)",
-                border: "1px solid var(--ink-08)",
-                borderRadius: "var(--radius-xs)",
-                padding: "12px",
-              }}
+              uppercase={false}
+              style={{ background: "var(--tray)", color: "#fff", borderRadius: "999px", fontSize: "17px" }}
             >
-              <span className="text-ink-50" style={{ fontSize: "12px", fontWeight: 400, letterSpacing: "0.02em" }}>
-                Discard & Start New
-              </span>
+              Discard & Start New
             </AlertDialogAction>
             <AlertDialogCancel
               onClick={() => setShowConflictDialog(false)}
               className="w-full"
-              style={{
-                background: "transparent",
-                border: "1px solid var(--ink-06)",
-                borderRadius: "var(--radius-xs)",
-                padding: "10px",
-              }}
+              uppercase={false}
+              style={{ background: "transparent", border: "none", color: "var(--ink-70)", fontSize: "17px" }}
             >
-              <span className="text-ink-50" style={{ fontSize: "11px", fontWeight: 400 }}>
-                Cancel
-              </span>
+              Cancel
             </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-        <style>{`
-        [data-scroll-x]::-webkit-scrollbar {
-          display: none;
-        }
-
-        @keyframes slideInDown {
-          from {
-            opacity: 0;
-            transform: translateY(-8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes slideInItem {
-          from {
-            opacity: 0;
-            transform: translateY(-4px) scale(0.98);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        @keyframes bandEnter {
-          from {
-            opacity: 0;
-            transform: translateY(8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        .band-enter {
-          animation: bandEnter 500ms var(--ease-theatre) both;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .band-enter {
-            animation: none;
-          }
-        }
-        `}</style>
-      </main>
-
-      <IosTabBar active="home" />
     </>
-  )
-}
-
-// One receipt row: two-digit index, name, tabular right column with an
-// optional "last WxR" hint. Compact density shrinks row padding only, never
-// the fonts.
-function ReceiptRow({
-  index,
-  name,
-  right,
-  hint,
-  compact,
-}: {
-  index: number
-  name: string
-  right?: string
-  hint?: string | null
-  compact?: boolean
-}) {
-  return (
-    <div className="flex items-center gap-3" style={{ padding: compact ? "3px 0" : "4.5px 0" }}>
-      <div
-        style={{
-          fontSize: "8.5px",
-          fontWeight: 500,
-          color: "var(--ink-50)",
-          fontVariantNumeric: "tabular-nums",
-          minWidth: "14px",
-        }}
-      >
-        {String(index + 1).padStart(2, "0")}
-      </div>
-      <div
-        className="flex-1"
-        style={{ fontSize: "11px", fontWeight: 400, color: "var(--ink-85)", letterSpacing: "0.005em" }}
-      >
-        {name}
-      </div>
-      <div className="flex flex-col items-end" style={{ gap: "1px" }}>
-        {right && (
-          <div
-            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)" }}
-          >
-            {right}
-          </div>
-        )}
-        {hint && (
-          <div
-            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)" }}
-          >
-            {hint}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function AllTimePRCard({
-  exercise,
-  reps,
-  weight,
-  details,
-  chartData,
-  trendPct,
-  onClick,
-}: {
-  exercise: string
-  reps: number
-  weight: number
-  details: string
-  chartData: number[]
-  trendPct?: number | null
-  onClick?: () => void
-}) {
-  const cardWidth = "clamp(172px, calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 40px - 12px) / 2), 260px)"
-
-  return (
-    <button
-      onClick={onClick}
-      className="flex-shrink-0 text-left"
-      style={{ width: cardWidth, minWidth: cardWidth, padding: "0" }}
-      type="button"
-    >
-      <div
-        style={{
-          fontSize: "9.5px",
-          fontWeight: 400,
-          lineHeight: "1.3",
-          letterSpacing: "0.005em",
-          color: "var(--ink-50)",
-          minHeight: "25px",
-          marginBottom: "8px",
-          paddingRight: "8px",
-        }}
-      >
-        {exercise}
-      </div>
-
-      <div className="flex items-baseline" style={{ gap: "6px", marginBottom: "10px" }}>
-        <span
-          style={{
-            fontFamily: "var(--font-display)",
-            fontSize: "24px",
-            lineHeight: 1,
-            color: "var(--ink-95)",
-          }}
-        >
-          {reps}
-        </span>
-        <span style={{ fontSize: "10px", color: "var(--ink-50)" }}>&times;</span>
-        <span
-          style={{
-            fontFamily: "var(--font-display)",
-            fontSize: "24px",
-            lineHeight: 1,
-            color: "var(--ink-95)",
-          }}
-        >
-          {weight}
-        </span>
-        <span style={{ fontSize: "10px", color: "var(--ink-50)", letterSpacing: "0.06em" }}>LB</span>
-      </div>
-
-      <div style={{ marginBottom: "8px" }}>
-        <Sparkline data={chartData.length > 0 ? chartData : [weight]} height={34} domainPadding={15} />
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span style={{ fontSize: "8px", fontWeight: 400, color: "var(--ink-50)" }}>{details}</span>
-        {typeof trendPct === "number" && trendPct !== 0 && (
-          <DeltaChip
-            tone={trendPct > 0 ? "good" : "neutral"}
-            arrow={trendPct > 0 ? "up" : "down"}
-            value={`${Math.abs(trendPct)}%`}
-            size="sm"
-          />
-        )}
-      </div>
-    </button>
   )
 }

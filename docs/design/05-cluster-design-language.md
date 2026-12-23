@@ -12,7 +12,7 @@ Approved mockups: <https://claude.ai/artifact/FWaZ87cau2AbhCC3L25xpd> (private t
 |---|---|
 | Everything, today | §1 type and §2 motion (shipped with this file) |
 | Workout session | This file (`components/cluster/`) |
-| Home | This file, once rebuilt as Faces. Until then, Ledger layout |
+| Home | This file (`components/home/`) |
 | Everything else | Ledger layout until someone rebuilds it on purpose |
 
 Don't mix layouts within a screen: a half-converted screen looks worse than either.
@@ -81,6 +81,15 @@ How it fits together:
 - Set once, then left alone (equipment, seat, weight step, plate math, set count) lives in the options sheet, not on the screen.
 - An exercise is rated during the rest after it, since the screen has already moved on.
 
-**Home, Faces.** One set of 31 shapes rearranges into today's sets, weekly volume, the month and a best lift. Swiping drags the rearrangement directly.
+**Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.
+
+How it fits together:
+
+- `lib/home-faces.ts` holds every face as 31 places to be, as plain geometry. To add or change a face, change where the shapes go; `components/home/face-stage.tsx` gets them there. It draws on one canvas, with each shape's spring spread a little around `SPRINGS.glide` so they arrive as a flock.
+- The first face is the *day*, not always today. Picking a day in Month changes it, and the first tab takes that day's name.
+- The main button is the day's one action and is the same on every face. A workout in progress always takes it over.
+- Home has no tab bar: the face switcher sits there. History and Settings are buttons at the top.
+- Green is for this week once it passes last week, for exercises that beat last time, and for a best. This week is measured against last week *up to the same day*, and today only counts once it is done.
+- Until the schedule is read, Home shows nothing. A training day must never open as "Rest".
 
 Numbers in the mockups are samples. Real screens show only logged data, and say so when there is none.

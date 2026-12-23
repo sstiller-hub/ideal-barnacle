@@ -132,7 +132,7 @@ test.describe("Active workout: cold-start restore", () => {
     await page.goto("/")
 
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
   })
 
   test("relaunching at / stays on home when the workout is no longer in progress", async ({ page }) => {

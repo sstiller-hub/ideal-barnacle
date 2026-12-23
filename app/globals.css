@@ -93,6 +93,7 @@
   --warn: rgba(251, 191, 36, 1);      /* amber-400 */
   --warn-tint: rgba(251, 191, 36, 0.10);
   --warn-ink: rgba(251, 191, 36, 0.70);
+  --flag: #EF4444;                    /* a flagged exercise that needs acting on */
 
   /* Typography — font roles. All three are Google Sans Flex at different
      widths, loaded in layout.tsx: display is wide, label is condensed. */
@@ -1034,4 +1035,188 @@
 /* One height for −, the main button and +; shorter screens get shorter ones. */
 .cluster-shell {
   --cluster-control: clamp(56px, calc(var(--app-vh) * 0.08), 68px);
+}
+
+/* ==========================================================================
+   Home (components/home). One column on a phone; on an unfolded foldable the
+   picture sits beside the words instead of between them.
+   ========================================================================== */
+
+.home-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
+  grid-template-areas: "header" "title" "stage" "rows" "actions";
+  min-height: var(--app-vh);
+  background: #000;
+  color: #fff;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px)
+    max(16px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+}
+
+.home-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 20px 0 24px;
+}
+
+.home-date {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.home-title {
+  grid-area: title;
+  position: relative;
+  padding: 10px 24px 0;
+}
+
+.home-title-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin-top: 8px;
+  padding: 4px 6px 4px 18px;
+  border-radius: 26px;
+  background: var(--tile);
+  font-size: 15px;
+}
+
+.home-actions .home-notice {
+  margin-top: 0;
+}
+
+.home-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  margin: 8px 0;
+}
+
+/* Out of flow, so the picture takes the room there is instead of asking for more. */
+.home-stage > * {
+  position: absolute !important;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
+.home-rows {
+  grid-area: rows;
+  /* Room for three, so a face with fewer does not move everything else. */
+  min-height: 132px;
+  padding: 0 24px;
+}
+
+.home-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 17px;
+  text-align: left;
+}
+
+button.home-row {
+  cursor: pointer;
+}
+
+.home-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 20px 0;
+}
+
+.home-switcher {
+  position: relative;
+  display: flex;
+  align-self: center;
+  width: min(100%, 310px);
+  height: 56px;
+  padding: 5px;
+  border-radius: 28px;
+  background: var(--ios-glass-bg);
+  box-shadow: var(--ios-glass-ring);
+}
+
+.home-switcher__pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  border-radius: 23px;
+  background: var(--ink-15);
+}
+
+.home-switcher button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (min-width: 700px) {
+  .home-screen {
+    grid-template-columns: minmax(320px, 5fr) 6fr;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "header header" "title stage" "rows stage" "actions stage";
+  }
+
+  .home-stage {
+    min-height: 330px;
+  }
+
+  .home-rows {
+    align-self: end;
+  }
 }

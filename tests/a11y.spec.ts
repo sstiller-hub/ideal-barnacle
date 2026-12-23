@@ -16,6 +16,8 @@ const runA11y = async (page: Page, name: string) => {
 
 test("a11y: Home", async ({ page }) => {
   await page.goto("/")
+  // Home stays blank until it knows what day it is.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   await runA11y(page, "Home")
 })
 

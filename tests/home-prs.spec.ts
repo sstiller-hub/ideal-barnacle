@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 
 const routine = {
   id: "test-routine",
@@ -42,7 +42,16 @@ const workout = {
   },
 }
 
-test("shows PRs section", async ({ page }) => {
+// Best opens on one of the day's lifts and steps through the rest.
+async function expectBestFor(page: Page, exercise: string) {
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Best" }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("50 × 8")
+  const next = page.getByRole("button", { name: "Next exercise" })
+  while (!(await page.getByTestId("face-sub").textContent())?.includes(exercise)) await next.click()
+  await expect(page.getByRole("button", { name: /^All bests/ })).toBeVisible()
+}
+
+test("Best shows a personal best for a logged exercise", async ({ page }) => {
   await page.addInitScript(({ routineSeed, workoutSeed }) => {
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.setItem("workout_history", JSON.stringify([workoutSeed]))
@@ -50,11 +59,10 @@ test("shows PRs section", async ({ page }) => {
 
   await page.goto("/")
 
-  await expect(page.getByText(/All-Time/i)).toBeVisible()
-  await expect(page.getByTestId("pr-section").getByText("Overhand Row")).toBeVisible()
+  await expectBestFor(page, "Overhand Row")
 })
 
-test("PRs appear after schedule change to matching routine", async ({ page }) => {
+test("bests appear after schedule change to matching routine", async ({ page }) => {
   const nextWorkout = {
     ...workout,
     id: "workout-2",
@@ -78,6 +86,5 @@ test("PRs appear after schedule change to matching routine", async ({ page }) =>
   await expect(page.getByText("Schedule saved.")).toBeVisible()
 
   await page.goto("/")
-  await expect(page.getByText(/All-Time/i)).toBeVisible()
-  await expect(page.getByTestId("pr-section").getByText("Overhand Row")).toBeVisible()
+  await expectBestFor(page, "Overhand Row")
 })

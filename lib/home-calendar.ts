@@ -72,26 +72,22 @@ function exerciseVolume(exercise: CompletedWorkout["exercises"][number]): number
 }
 
 /**
- * How many exercises in this session moved more volume than the last time that
- * same exercise was trained. This is the "3/7 beat" line on a completed day.
+ * For each exercise in this session, whether it moved more volume than the last
+ * time that same exercise was trained.
  */
-function countBeatenExercises(workout: CompletedWorkout, history: CompletedWorkout[]): { beaten: number; total: number } {
+export function beatenExercises(workout: CompletedWorkout, history: CompletedWorkout[]): boolean[] {
   const workoutTime = new Date(workout.date).getTime()
   const earlier = history
     .filter((candidate) => candidate.id !== workout.id && new Date(candidate.date).getTime() < workoutTime)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-  const exercises = workout.exercises ?? []
-  let beaten = 0
-  for (const exercise of exercises) {
+  return (workout.exercises ?? []).map((exercise) => {
     const key = normalizeExerciseName(exercise.name)
     const previous = earlier
       .flatMap((candidate) => candidate.exercises ?? [])
       .find((candidate) => normalizeExerciseName(candidate.name) === key)
-    if (!previous) continue
-    if (exerciseVolume(exercise) > exerciseVolume(previous)) beaten += 1
-  }
-  return { beaten, total: exercises.length }
+    return previous !== undefined && exerciseVolume(exercise) > exerciseVolume(previous)
+  })
 }
 
 /**
@@ -170,7 +166,7 @@ export function buildDaySummaries({
 
     if (workout) {
       const volume = workoutVolume(workout)
-      const { beaten, total } = countBeatenExercises(workout, history)
+      const beaten = beatenExercises(workout, history)
       summaries[key] = {
         dateKey: key,
         status: "completed",
@@ -178,8 +174,8 @@ export function buildDaySummaries({
         volume,
         sets: workoutSets(workout),
         durationSeconds: workoutDuration(workout),
-        beaten,
-        total,
+        beaten: beaten.filter(Boolean).length,
+        total: beaten.length,
         routineId: null,
         routineName: workout.name ?? null,
         workoutId: workout.id ?? null,
@@ -223,4 +219,66 @@ export function summariseMonth(summaries: Record<string, DaySummary>): { session
     sessions: entries.length,
     volume: entries.reduce((sum, entry) => sum + entry.volume, 0),
   }
+}
+
+/** Midnight on the Monday of `date`'s week. */
+export function startOfWeek(date: Date): Date {
+  const start = startOfDay(date)
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+  return start
+}
+
+export type WeekTotal = { start: Date; volume: number; sessions: number }
+
+/** Volume and sessions for the last `count` Monday-to-Sunday weeks, oldest first. */
+export function recentWeeks(history: CompletedWorkout[], count: number, now = new Date()): WeekTotal[] {
+  const thisWeek = startOfWeek(now)
+  const weeks = Array.from({ length: count }, (_, index): WeekTotal => {
+    const start = new Date(thisWeek)
+    start.setDate(start.getDate() - (count - 1 - index) * 7)
+    return { start, volume: 0, sessions: 0 }
+  })
+  for (const workout of history) {
+    const week = startOfWeek(new Date(workout.date)).getTime()
+    const total = weeks.find((entry) => entry.start.getTime() === week)
+    if (!total) continue
+    total.volume += workoutVolume(workout)
+    total.sessions += 1
+  }
+  return weeks
+}
+
+/** How many days of `date`'s week have a workout on the schedule. */
+export function scheduledSessionsInWeek(date: Date): number {
+  const start = startOfWeek(date)
+  let count = 0
+  for (let offset = 0; offset < 7; offset += 1) {
+    const day = new Date(start)
+    day.setDate(day.getDate() + offset)
+    const manual = getScheduledWorkoutForDate(day)
+    if (manual !== undefined ? manual : GROWTH_V2_WEEKLY[day.getDay()]) count += 1
+  }
+  return count
+}
+
+export type LiftSession = { date: string; weight: number; reps: number; strength: number }
+
+/**
+ * The best set of every session an exercise was trained in, oldest first. Best
+ * is heaviest, then most reps, the same order personal bests are judged in.
+ * `strength` is the estimated one-rep max, so sets at different reps compare.
+ */
+export function liftSessions(history: CompletedWorkout[], exerciseName: string): LiftSession[] {
+  const key = normalizeExerciseName(exerciseName)
+  const sessions: LiftSession[] = []
+  for (const workout of history) {
+    const best = (workout.exercises ?? [])
+      .filter((exercise) => normalizeExerciseName(exercise.name) === key)
+      .flatMap((exercise) => exercise.sets ?? [])
+      .filter((set) => set.completed && (set.weight ?? 0) > 0 && (set.reps ?? 0) > 0)
+      .map((set) => ({ weight: set.weight as number, reps: set.reps as number }))
+      .sort((a, b) => b.weight - a.weight || b.reps - a.reps)[0]
+    if (best) sessions.push({ date: workout.date, ...best, strength: best.weight * (1 + best.reps / 30) })
+  }
+  return sessions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 }
