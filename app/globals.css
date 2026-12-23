@@ -1180,6 +1180,27 @@
   translate: -50% -50%;
 }
 
+/* A week's column and its date, as one tall target over the picture. */
+.home-week {
+  position: absolute;
+  top: 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 57px;
+  height: 294px;
+  padding: 0 0 2px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-week:active {
+  background: var(--ink-08);
+}
+
 .home-rows {
   grid-area: rows;
   /* Room for three, so a face with fewer does not move everything else. */
@@ -1303,6 +1324,12 @@ button.home-row {
 .summary-tile {
   border-radius: var(--radius-tile);
   background: var(--tile);
+}
+
+/* On a sheet, which is itself a tile. */
+.log-exercises .summary-tile {
+  border-radius: var(--radius-tray);
+  background: var(--tray);
 }
 
 .summary-tile + .summary-tile {

@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit"
 import { computeWorkoutVolume, type CompletedSetRecord } from "@/lib/workout-analytics"
 import { runWorkoutAnalytics } from "@/lib/workout-analytics-server"
 import { resolveCoachNotesForWorkout } from "@/lib/coach-notes-server"
+import { completedSetsIn, countCloudSets } from "@/lib/set-counts"
 
 type WorkoutExerciseInsert = {
   workout_id: string
@@ -92,6 +93,27 @@ export async function POST(request: Request) {
       status: workout.completed_at ? "completed" : "draft",
       total_volume_lb: totalVolume,
       updated_at: now,
+    }
+
+    // Saving replaces every set the workout has, so a partial copy must never
+    // get this far. Drafts are exempt: sets come and go while one is running.
+    const { data: saved, error: savedError } = await supabase
+      .from("workouts")
+      .select("completed_at")
+      .eq("id", workout.workout_id)
+      .maybeSingle()
+    if (savedError) {
+      return NextResponse.json({ error: savedError.message }, { status: 500 })
+    }
+    if (saved?.completed_at) {
+      const savedSets = await countCloudSets(supabase, workout.workout_id)
+      const sentSets = completedSetsIn(sets)
+      if (sentSets < savedSets) {
+        return NextResponse.json(
+          { error: `The saved workout has more sets (${savedSets}, not ${sentSets}), so it was kept.`, code: "fewer_sets" },
+          { status: 409 }
+        )
+      }
     }
 
     const { error: workoutError } = await supabase

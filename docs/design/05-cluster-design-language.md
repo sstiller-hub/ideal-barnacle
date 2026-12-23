@@ -91,6 +91,8 @@ How it fits together:
 
 - `lib/home-faces.ts` holds every face as 31 places to be, as plain geometry. To add or change a face, change where the shapes go; `components/home/face-stage.tsx` gets them there. It draws on one canvas, with each shape's spring spread a little around `SPRINGS.glide` so they arrive as a flock.
 - The first face is the *day*, not always today. Picking a day in Month changes it, and the first tab takes that day's name.
+- What a square stands for is one tap away: a week's column lists its workouts, a logged day opens its workout, a planned day its exercises (`log-sheet.tsx`, `plan-sheet.tsx`).
+- Switching the day's workout changes the phone's schedule first (`lib/schedule-overrides.ts`) and is sent to the cloud after. A failed save is retried, never undone on screen.
 - The main button is the day's one action and is the same on every face. A workout in progress always takes it over.
 - Home has no tab bar: the face switcher sits there. History and Settings are buttons at the top.
 - Green is for this week once it passes last week, for exercises that beat last time, and for a best. This week is measured against last week *up to the same day*, and today only counts once it is done.

@@ -154,27 +154,82 @@ test.describe("swiping the picture", () => {
   })
 })
 
-test("picking a day in the month shows it, opens it, and Today comes back", async ({ page }) => {
-  const history = [workout("w14", 14, NAMES[0], 180), workout("w7", 7, NAMES[0], 190)]
-  await open(page, { history })
+const goToMonthOf = async (page: Page, day: Date) => {
   await face(page, "Month").click()
-  const day = daysAgo(7)
   if (day.getMonth() !== new Date().getMonth()) await page.getByRole("button", { name: "Previous month" }).click()
+}
+
+test("a logged day in the month opens its workout, down to the sets", async ({ page }) => {
+  await open(page)
+  const day = daysAgo(7)
+  await goToMonthOf(page, day)
   const cell = page.getByTestId(`calendar-day-${dayKey(day)}`)
   await expect(cell).toHaveAttribute("data-status", "completed")
   await cell.click()
-  await expect(rows(page)).toContainText("Upper 1")
+  const sheet = page.getByRole("dialog", { name: /^Upper 1, / })
+  await expect(sheet).toContainText("2.9K lb")
+  await expect(sheet).toContainText("+150 lb")
+  await sheet.getByRole("button", { expanded: false }).click()
+  await expect(sheet).toContainText("190 × 7")
+  await expect(sheet).toContainText("was 180 × 7")
+
+  // Closing it leaves the day picked, so the first tab is that day.
+  await sheet.getByRole("button", { name: "Done" }).click()
+  await expect(sheet).toBeHidden()
   await expect(rows(page)).toContainText("1 of 1 exercises")
-
-  await cell.click()
-  await expect(title(page)).toHaveText("Upper 1")
+  await page.getByRole("group", { name: "View" }).getByRole("button").first().click()
   await expect(page.getByTestId("face-sub")).toHaveText(/^Done in 50 min/)
-  await expect(rows(page)).toContainText("+150 lb")
-  await expect(page.getByRole("button", { name: "View workout" })).toBeVisible()
-
   await page.getByRole("button", { name: "Back to today" }).click()
   await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
-  await expect(page.getByRole("button", { name: "Start Upper 1" })).toBeVisible()
+
+  await goToMonthOf(page, day)
+  await cell.click()
+  await sheet.getByRole("button", { name: "Open full workout" }).click()
+  await expect(page).toHaveURL(/\/workout-summary\?workoutId=w7$/)
+})
+
+test("a planned day in the month opens what is planned", async ({ page }) => {
+  await open(page)
+  await face(page, "Month").click()
+  await page.getByTestId(`calendar-day-${dayKey(new Date())}`).click()
+  const plan = page.getByRole("dialog", { name: "Upper 1 exercises" })
+  await expect(plan.getByRole("listitem")).toHaveCount(7)
+  await plan.getByRole("button", { name: "Go to this day" }).click()
+  await expect(plan).toBeHidden()
+  await expect(title(page)).toHaveText("Upper 1")
+})
+
+test("a week's column opens its workouts, and each of those its sets", async ({ page }) => {
+  await open(page)
+  await face(page, "Week").click()
+  await page.getByRole("button", { name: /^Week of .*, 2\.9K pounds, 1 workout$/ }).click()
+  const week = page.getByRole("dialog", { name: /^Week of / })
+  await expect(week).toContainText("+150 lb")
+  await week.getByRole("button", { name: /^Upper 1/ }).click()
+  const workoutPage = page.getByRole("dialog", { name: /^Upper 1, / })
+  await workoutPage.getByRole("button", { expanded: false }).click()
+  await expect(workoutPage).toContainText("190 × 8")
+  await workoutPage.getByRole("button", { name: "Back" }).click()
+  await expect(week.getByRole("button", { name: /^Upper 1/ })).toBeVisible()
+  await week.getByRole("button", { name: "Done" }).click()
+  await expect(week).toBeHidden()
+
+  // A week with nothing in it says so.
+  await page.getByRole("button", { name: /^This week, / }).click()
+  await expect(week).toContainText("No workouts logged this week.")
+})
+
+test("switching the day's workout sticks", async ({ page }) => {
+  await open(page)
+  await title(page).getByRole("button").click()
+  await page.getByRole("menuitemradio", { name: "Legs 1 – Quad Dominant" }).click()
+  await expect(title(page)).toHaveText("Legs 1")
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await page.waitForTimeout(500)
+  await expect(title(page)).toHaveText("Legs 1")
+  await page.reload()
+  await expect(title(page)).toHaveText("Legs 1")
+  await expect(page.getByRole("button", { name: "Start Legs 1" })).toBeVisible()
 })
 
 test("a rest day points at the next workout", async ({ page }) => {
@@ -226,5 +281,13 @@ test("every face passes the accessibility check", async ({ page }) => {
     await page.waitForTimeout(500)
     const results = await new AxeBuilder({ page: page as any }).exclude("nextjs-portal").analyze()
     expect(results.violations, option).toEqual([])
+  }
+  await face(page, "Week").click()
+  await page.getByRole("button", { name: /^Week of .*, 1 workout$/ }).first().click()
+  for (const what of ["week", "workout"]) {
+    if (what === "workout") await page.getByRole("dialog").getByRole("button", { name: /^Upper 1/ }).click()
+    await page.waitForTimeout(700)
+    const results = await new AxeBuilder({ page: page as any }).include('[role="dialog"]').analyze()
+    expect(results.violations, what).toEqual([])
   }
 })

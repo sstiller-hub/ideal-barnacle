@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase"
 import { getWorkoutHistory, type CompletedWorkout, type ExerciseRating } from "@/lib/workout-storage"
+import { completedSetsIn } from "@/lib/set-counts"
 import {
   listAllWorkouts,
   markWorkoutError,
@@ -61,6 +62,7 @@ type ServerMeta = {
   id: string
   updated_at: string | null
   completed_at: string | null
+  completed_sets?: number
 }
 
 function loadIdMap(): ManualIdMap {
@@ -353,9 +355,12 @@ export async function runManualSync(options: ManualSyncOptions = {}): Promise<Ma
   for (const draft of draftMap.values()) {
     payloadById.set(draft.workout_id, { payload: asPayloadFromDraft(draft), draft })
   }
+  // A draft can be left over from before the workout was finished, so the
+  // fuller of the two goes.
   completedPayloads.forEach((payload) => {
-    if (!payloadById.has(payload.workout.workout_id)) {
-      payloadById.set(payload.workout.workout_id, { payload })
+    const entry = payloadById.get(payload.workout.workout_id)
+    if (!entry || completedSetsIn(payload.sets) > completedSetsIn(entry.payload.sets)) {
+      payloadById.set(payload.workout.workout_id, { ...entry, payload })
     }
   })
 
@@ -390,8 +395,24 @@ export async function runManualSync(options: ManualSyncOptions = {}): Promise<Ma
     })
 
     const shouldForceCompletedOverwrite = Boolean(localCompletedAt) && !serverCompletedAt
+    const localSets = completedSetsIn(payload.sets)
+    const serverSets = serverMeta?.completed_sets ?? 0
 
-    if (serverUpdated !== null && serverUpdated >= localUpdated && !forceOverwrite && !shouldForceCompletedOverwrite) {
+    // Not even when overwriting is forced.
+    if (serverCompletedAt && serverSets > localSets) {
+      conflicts += 1
+      results.push({
+        workout_id: workoutId,
+        started_at: payload.workout.started_at ?? null,
+        completed_at: payload.workout.completed_at ?? null,
+        status: "conflict",
+        message: `Skipped because the cloud copy has more sets (${serverSets}, not ${localSets}).`,
+      })
+      continue
+    }
+    const hasMissingSets = localSets > serverSets
+
+    if (serverUpdated !== null && serverUpdated >= localUpdated && !forceOverwrite && !shouldForceCompletedOverwrite && !hasMissingSets) {
       conflicts += 1
       results.push({
         workout_id: workoutId,

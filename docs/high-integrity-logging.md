@@ -30,6 +30,16 @@ where workout_id = '<workout_id>'
 order by exercise_id, set_index;
 ```
 
+## Never fewer sets
+
+Saving a workout replaces every set it has, so no sync may replace a workout with
+a version that has fewer completed sets. `lib/set-counts.ts` holds the rule. It is
+applied when pulling from the cloud, when sending from the outbox or by hand (Force
+Overwrite included), and by `/api/workouts/commit`, which answers 409.
+
+In May 2026 a forced send replaced three full workouts with leftover drafts that
+held only their last set.
+
 ## Local dev notes
 - `POST /api/workouts/commit` expects the full draft payload from IndexedDB.
 - Analytics still runs after commit via `/api/workouts/{id}/complete`.

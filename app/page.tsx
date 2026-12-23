@@ -25,20 +25,8 @@ import { clearActiveWorkoutRoute, getActiveWorkoutRoute } from "@/lib/active-wor
 import { deleteWorkoutDraft } from "@/lib/workout-draft-storage"
 import { abandonActiveSessions } from "@/lib/supabase-session-sync"
 import { GROWTH_V2_ROUTINES, GROWTH_V2_WEEKLY } from "@/lib/growth-v2-plan"
-import {
-  getScheduledWorkoutForDate,
-  removeScheduledWorkout,
-  runUpper1WednesdayMigration,
-  setRestDay,
-  setScheduledWorkout,
-  type ScheduledWorkout,
-} from "@/lib/schedule-storage"
-import {
-  clearScheduleOverride,
-  getScheduleOverrideForDate,
-  setScheduleOverride,
-  type ScheduleOverrideResult,
-} from "@/lib/supabase-schedule-overrides"
+import { chooseWorkoutForDate, syncScheduleOverrides } from "@/lib/schedule-overrides"
+import { getScheduledWorkoutForDate, runUpper1WednesdayMigration, type ScheduledWorkout } from "@/lib/schedule-storage"
 import { deriveWorkoutType } from "@/lib/workout-type"
 import { topSetWithContext } from "@/lib/top-set"
 import { computeWeekOverWeek, computeWeeklyPace } from "@/lib/workout-analytics"
@@ -72,6 +60,7 @@ import {
 } from "@/lib/home-faces"
 import { targetForSet } from "@/lib/set-comparison"
 import { HomeScreen, type HomeFaceView, type HomeRow, type MonthDay } from "@/components/home/home-screen"
+import { LogSheet, type LogView } from "@/components/home/log-sheet"
 import { PlanSheet } from "@/components/home/plan-sheet"
 import { lastSameWorkout as findLastSameWorkout, workoutsBefore } from "@/lib/last-time"
 import { plural } from "@/lib/utils"
@@ -174,18 +163,17 @@ export default function Home() {
   const [routinePool, setRoutinePool] = useState<WorkoutRoutine[]>([])
   const [workoutHistory, setWorkoutHistory] = useState<CompletedWorkout[]>([])
   const [scheduledRoutine, setScheduledRoutine] = useState<WorkoutRoutine | null>(null)
-  const [baseScheduledRoutine, setBaseScheduledRoutine] = useState<WorkoutRoutine | null>(null)
-  const [baseIsRestDay, setBaseIsRestDay] = useState(false)
+  const [isRestDay, setIsRestDay] = useState(false)
   const [workoutForDate, setWorkoutForDate] = useState<CompletedWorkout | null>(null)
   const [todayPRs, setTodayPRs] = useState<PersonalRecord[]>([])
   const [showConflictDialog, setShowConflictDialog] = useState(false)
   const [pendingRoutineId, setPendingRoutineId] = useState<string | null>(null)
   const [session, setSession] = useState<WorkoutSession | null>(null)
   const [isRestoringSession, setIsRestoringSession] = useState(false)
-  const [scheduleOverride, setScheduleOverrideState] = useState<ScheduleOverrideResult | undefined>(undefined)
   const [showWorkoutPicker, setShowWorkoutPicker] = useState(false)
   const [face, setFace] = useState<HomeFace>("day")
   const [showPlan, setShowPlan] = useState(false)
+  const [logView, setLogView] = useState<LogView | null>(null)
   const [bestIndex, setBestIndex] = useState(0)
   const hasOpenedRef = useRef(false)
   const [userId, setUserId] = useState<string | null>(null)
@@ -376,20 +364,20 @@ export default function Home() {
     }
   }, [refreshSession])
 
+  // Picks made on another device arrive here; ones made here while offline go out.
+  const syncSchedule = useCallback(async () => {
+    if (await syncScheduleOverrides()) window.dispatchEvent(new Event("schedule:updated"))
+  }, [])
   useEffect(() => {
-    let active = true
-    if (!userId) {
-      setScheduleOverrideState(undefined)
-      return
-    }
-    getScheduleOverrideForDate(selectedDate).then((result) => {
-      if (!active) return
-      setScheduleOverrideState(result)
-    })
+    if (!userId) return
+    void syncSchedule()
+    window.addEventListener("focus", syncSchedule)
+    window.addEventListener("online", syncSchedule)
     return () => {
-      active = false
+      window.removeEventListener("focus", syncSchedule)
+      window.removeEventListener("online", syncSchedule)
     }
-  }, [selectedDate, userId])
+  }, [userId, syncSchedule])
 
   const repairWorkoutAnalytics = useCallback(async (workoutIds: string[]): Promise<boolean> => {
     if (!supabase || workoutIds.length === 0) return false
@@ -524,17 +512,6 @@ export default function Home() {
   }, [userId, loadHomeAnalytics])
 
   useEffect(() => {
-    if (routinePool.length === 0) return
-    const effectiveRoutine = scheduleOverride?.workout
-      ? resolveRoutine(scheduleOverride.workout)
-      : scheduleOverride?.workout === null
-        ? null
-        : baseScheduledRoutine
-
-    setScheduledRoutine(effectiveRoutine)
-  }, [routinePool, scheduleOverride, baseScheduledRoutine])
-
-  useEffect(() => {
     if (workoutHistory.length === 0) {
       setTodayPRs([])
       return
@@ -658,20 +635,6 @@ export default function Home() {
     setTodayPRs(sortedPRs)
   }, [workoutHistory, prExcludedNames, normalizeExerciseName])
 
-  // Mirrors resolveRoutineEntry in loadDataForDate: an override can point at a
-  // Growth V2 routine that the stored pool doesn't carry (fresh install, other
-  // device), so the plan is the last resort here too.
-  const resolveRoutine = useCallback((entry: ScheduledWorkout | null | undefined): WorkoutRoutine | null => {
-    if (!entry) return null
-    return (
-      routinePool.find((routine) => routine.id === entry.routineId) ||
-      GROWTH_V2_ROUTINES.find((routine) => routine.id === entry.routineId) ||
-      routinePool.find((routine) => routine.name === entry.routineName) ||
-      GROWTH_V2_ROUTINES.find((routine) => routine.name === entry.routineName) ||
-      null
-    )
-  }, [routinePool])
-
   const loadDataForDate = useCallback((date: Date) => {
     const history = getWorkoutHistory()
     setWorkoutHistory(history)
@@ -721,8 +684,8 @@ export default function Home() {
     }
 
     const resolvedRestDay = restDay || !nextRoutine
-    setBaseScheduledRoutine(nextRoutine)
-    setBaseIsRestDay(resolvedRestDay)
+    setScheduledRoutine(nextRoutine)
+    setIsRestDay(resolvedRestDay)
   }, [])
 
   const handleStartWorkout = (routineId: string) => {
@@ -757,51 +720,16 @@ export default function Home() {
     setPendingRoutineId(null)
   }
 
-  // Picking from the header caret. Signed in, the override state is the single
-  // source of truth for what the day shows (scheduledRoutine is derived from it
-  // by effect), so the pick is applied to that state first and the write to
-  // Supabase follows; a failed write rolls the day back to what it showed
-  // before. Setting scheduledRoutine directly here used to race the derive
-  // effect, which could snap the list back to the previously scheduled routine
-  // while the request was in flight.
-  const handleSelectWorkoutType = async (routineId: string | null) => {
+  // Picking from the header caret. The phone's schedule changes first and every
+  // screen reads that, so the pick shows at once and nothing can undo it.
+  const handleSelectWorkoutType = (routineId: string | null) => {
     if (isPastDay) return
     setShowWorkoutPicker(false)
-
-    const baseRoutineId = baseScheduledRoutine?.id ?? null
     const routineName = routineId ? routineNameById.get(routineId) ?? null : null
-    const workout = routineId && routineName ? { routineId, routineName } : null
-    const matchesBaseSchedule =
-      (routineId === null && baseIsRestDay) || (routineId !== null && routineId === baseRoutineId)
-
-    if (userId) {
-      const previousOverride = scheduleOverride
-      setScheduleOverrideState(
-        matchesBaseSchedule
-          ? undefined
-          : { workout, isOverride: true, workoutType: deriveWorkoutType(routineName) }
-      )
-      const persisted = matchesBaseSchedule
-        ? await clearScheduleOverride(selectedDate)
-        : await setScheduleOverride(selectedDate, workout)
-      if (!persisted) {
-        setScheduleOverrideState(previousOverride)
-        return
-      }
-      loadDataForDate(selectedDate)
-      window.dispatchEvent(new Event("schedule:updated"))
-      return
-    }
-
-    if (matchesBaseSchedule) {
-      removeScheduledWorkout(selectedDate)
-    } else if (workout) {
-      setScheduledWorkout(selectedDate, workout)
-    } else {
-      setRestDay(selectedDate)
-    }
-    loadDataForDate(selectedDate)
+    if (routineId && !routineName) return
+    chooseWorkoutForDate(selectedDate, routineId && routineName ? { routineId, routineName } : null)
     window.dispatchEvent(new Event("schedule:updated"))
+    void syncSchedule()
   }
 
   const goToSessionDay = () => {
@@ -847,10 +775,7 @@ export default function Home() {
     selected.setHours(0, 0, 0, 0)
     return selected.getTime() < today.getTime()
   }, [selectedDate])
-  const effectiveRestDay = scheduleOverride?.workout === null ? true : scheduleOverride ? false : baseIsRestDay
-  const scheduledWorkoutType = effectiveRestDay
-    ? "Rest"
-    : scheduleOverride?.workoutType || deriveWorkoutType(scheduledRoutine?.name)
+  const scheduledWorkoutType = isRestDay ? "Rest" : deriveWorkoutType(scheduledRoutine?.name)
   const activeWorkoutType =
     session?.routineName ? deriveWorkoutType(session.routineName) : scheduledWorkoutType
   const isSelectedDateSessionDate = (() => {
@@ -870,7 +795,7 @@ export default function Home() {
       ? "completed"
       : isSessionDay
         ? "activeSession"
-        : effectiveRestDay
+        : isRestDay
           ? "rest"
           : "scheduled")
 
@@ -915,7 +840,7 @@ export default function Home() {
         resolveRoutineName: (entry) =>
           routinePool.find((routine) => routine.id === entry.routineId)?.name ?? entry.routineName,
       }),
-    [visibleMonth, workoutHistory, routinePool, scheduleOverride],
+    [visibleMonth, workoutHistory, routinePool],
   )
 
   const monthTotals = useMemo(() => summariseMonth(daySummaries), [daySummaries])
@@ -967,7 +892,7 @@ export default function Home() {
       ? routinePool.find((routine) => routine.name === workoutForDate.name)?.id ?? null
       : null
   const pickerRoutineId = actualState === "completed" ? completedRoutineId : scheduledRoutine?.id ?? null
-  const pickerRestSelected = actualState !== "completed" && effectiveRestDay
+  const pickerRestSelected = actualState !== "completed" && isRestDay
   const displayExercises =
     actualState === "activeSession" && session?.exercises
       ? session.exercises
@@ -1333,6 +1258,8 @@ export default function Home() {
   ).length
   const scheduledThisWeek = Math.max(scheduledSessionsInWeek(now), thisWeek.sessions)
 
+  const openWeek = (start: Date) => setLogView({ kind: "week", start })
+
   // ---- Month
   const monthBlanks = leadingBlankCount(visibleMonth)
   const selectedKey = getDateKey(selectedDate)
@@ -1348,8 +1275,21 @@ export default function Home() {
       level: summary.level,
       selected,
       today: summary.dateKey === todayKey,
-      // First tap picks the day, a second opens it.
-      onSelect: () => (selected ? setFace("day") : handleSelectDate(date)),
+      onSelect: () => {
+        if (summary.status === "completed" && summary.workoutId) {
+          handleSelectDate(date)
+          setLogView({ kind: "workout", id: summary.workoutId })
+        } else if (summary.status === "plan") {
+          // In the same go, so the plan opens on this day's exercises.
+          handleSelectDate(date)
+          loadDataForDate(date)
+          setShowPlan(true)
+        } else if (selected) {
+          setFace("day")
+        } else {
+          handleSelectDate(date)
+        }
+      },
     }
   })
   const monthShapes = useMemo(
@@ -1525,13 +1465,21 @@ export default function Home() {
       sub: paceLabel,
       shapes: weekShapes,
       rows: [
-        { key: "last", label: "Last week", value: `${formatVolume(lastWeek.volume)} lb` },
+        {
+          key: "last",
+          label: "Last week",
+          value: `${formatVolume(lastWeek.volume)} lb`,
+          onClick: () => openWeek(lastWeek.start),
+          chevron: true,
+        },
         {
           key: "sessions",
           label: "Workouts",
           value: `${thisWeek.sessions} of ${scheduledThisWeek}${
             newBestsThisWeek > 0 ? `, ${newBestsThisWeek} new ${plural(newBestsThisWeek, "best", "bests")}` : ""
           }`,
+          onClick: () => openWeek(thisWeek.start),
+          chevron: true,
         },
         { key: "volume", label: "Volume by exercise", onClick: () => router.push("/volume"), chevron: true },
       ],
@@ -1614,9 +1562,7 @@ export default function Home() {
 
   // Until the schedule and history are read, the day looks like a rest day.
   // Say nothing rather than something wrong; it is a frame or two.
-  const knowsTheDay =
-    routinePool.length > 0 && !(actualState === "scheduled" && !scheduledRoutine && baseScheduledRoutine)
-  if (knowsTheDay) hasOpenedRef.current = true
+  if (routinePool.length > 0) hasOpenedRef.current = true
 
   // A cold start that is being redirected back into the active workout paints
   // the session screen next; showing the home screen for those few frames would
@@ -1638,14 +1584,16 @@ export default function Home() {
         onHistory={() => router.push("/history")}
         onSettings={() => router.push("/settings")}
         dial={dial}
-        weekLabels={weeks.map((week) => shortDate(week.start))}
-        weekSummary={weeks
-          .map((week, index) =>
-            index === WEEKS_SHOWN - 1
-              ? `This week ${formatVolume(thisWeekVolume)} pounds.`
-              : `Week of ${shortDate(week.start)} ${formatVolume(week.volume)} pounds.`,
-          )
-          .join(" ")}
+        weeks={weeks.map((week, index) => {
+          const isThisWeek = index === WEEKS_SHOWN - 1
+          return {
+            label: shortDate(week.start),
+            description: `${isThisWeek ? "This week" : `Week of ${shortDate(week.start)}`}, ${formatVolume(
+              isThisWeek ? thisWeekVolume : week.volume,
+            )} pounds, ${week.sessions} ${plural(week.sessions, "workout")}`,
+            onSelect: () => openWeek(week.start),
+          }
+        })}
         month={{ days: monthDays, blanks: monthBlanks }}
         action={action}
         titleMenu={
@@ -1768,9 +1716,30 @@ export default function Home() {
         }
       />
 
+      <LogSheet
+        view={logView}
+        onClose={() => setLogView(null)}
+        history={workoutHistory}
+        inProgress={
+          session && isInProgressSessionInCurrentWeek
+            ? { name: splitRoutineName(session.routineName || "Workout").title, volume: liveVolume }
+            : null
+        }
+        onOpenSummary={(id) => router.push(`/workout-summary?workoutId=${id}`)}
+        onOpenExercise={(name) => router.push(`/exercise/${encodeURIComponent(name)}`)}
+      />
+
       <PlanSheet
         open={showPlan}
         onOpenChange={setShowPlan}
+        onShowDay={
+          face === "month"
+            ? () => {
+                setShowPlan(false)
+                setFace("day")
+              }
+            : undefined
+        }
         title={planTitle}
         exercises={planExercises.map((exercise: any, index: number) => {
           const last = lastPerformanceByExercise.get(normalizeExerciseName(exercise.name))

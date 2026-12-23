@@ -66,8 +66,7 @@ export function HomeScreen({
   onHistory,
   onSettings,
   dial,
-  weekLabels,
-  weekSummary,
+  weeks,
   month,
   notices,
   titleMenu,
@@ -86,10 +85,8 @@ export function HomeScreen({
   onSettings: () => void
   /** The number in the middle of the day's dial. */
   dial: { value: string; label: string }
-  /** The Monday each column starts on, oldest first. */
-  weekLabels: string[]
-  /** The columns as text, for screen readers. */
-  weekSummary: string
+  /** Oldest first: the Monday each column starts on, and what it says out loud. */
+  weeks: { label: string; description: string; onSelect: () => void }[]
   month: { days: MonthDay[]; blanks: number }
   /** Deload lines, between the title and the picture. */
   notices?: React.ReactNode
@@ -244,25 +241,18 @@ export function HomeScreen({
             </Layer>
 
             <Layer shown={face === "week"}>
-              <span className="sr-only">{weekSummary}</span>
-              {weekLabels.map((label, column) => (
-                <span
+              {weeks.map(({ label, description, onSelect }, column) => (
+                <button
                   key={label}
-                  aria-hidden="true"
-                  style={{
-                    position: "absolute",
-                    left: weekColumnX(column) - 28,
-                    width: 56,
-                    top: 308,
-                    whiteSpace: "nowrap",
-                    textAlign: "center",
-                    fontSize: labelSize(13),
-                    color: column === weekLabels.length - 1 ? "#fff" : "var(--ink-50)",
-                  }}
+                  type="button"
+                  onClick={onSelect}
+                  aria-label={description}
+                  className="home-week"
+                  style={{ left: weekColumnX(column) - 28.5, color: column === weeks.length - 1 ? "#fff" : "var(--ink-50)", fontSize: labelSize(13) }}
                 >
                   {/* Shrunk columns have no room for every date, but this week always has one. */}
-                  {(scale ?? 1) < 0.8 && (weekLabels.length - 1 - column) % 2 === 1 ? null : label}
-                </span>
+                  {(scale ?? 1) < 0.8 && (weeks.length - 1 - column) % 2 === 1 ? null : label}
+                </button>
               ))}
             </Layer>
 

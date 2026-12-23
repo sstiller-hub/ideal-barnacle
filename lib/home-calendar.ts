@@ -248,6 +248,13 @@ export function recentWeeks(history: CompletedWorkout[], count: number, now = ne
   return weeks
 }
 
+/** What was logged in the Monday-to-Sunday week that begins on `start`, first to last. */
+export function workoutsInWeek(history: CompletedWorkout[], start: Date): CompletedWorkout[] {
+  return history
+    .filter((workout) => startOfWeek(new Date(workout.date)).getTime() === start.getTime())
+    .sort((a, b) => new Date(a.startedAt ?? a.date).getTime() - new Date(b.startedAt ?? b.date).getTime())
+}
+
 /** How many days of `date`'s week have a workout on the schedule. */
 export function scheduledSessionsInWeek(date: Date): number {
   const start = startOfWeek(date)
