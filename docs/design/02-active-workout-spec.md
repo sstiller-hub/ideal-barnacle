@@ -1,5 +1,7 @@
 # Active Workout Redesign — "One lane, one live set"
 
+> **Describes the current screen, not the next one.** The rebuild follows `05-cluster-design-language.md`. Font names and sizes below are out of date.
+
 **Target:** `components/workout-session.tsx` (portrait layout; see §C for landscape). Shared components from `docs/design/00-ledger-design-language.md` must exist first.
 **Mockup:** https://claude.ai/code/artifact/a2a495a2-afbd-46ef-916d-24409c0d5948
 

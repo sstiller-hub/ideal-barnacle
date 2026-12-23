@@ -4,6 +4,7 @@ import type React from "react"
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
+import { SPRINGS } from "@/lib/motion"
 import { useRouter } from "next/navigation"
 import { type WorkoutRoutine, getRoutineById, saveRoutine } from "@/lib/routine-storage"
 import {
@@ -162,7 +163,6 @@ const lighterChipStyle: React.CSSProperties = {
   fontSize: "8.5px",
   fontWeight: 600,
   letterSpacing: "0.1em",
-  fontVariantNumeric: "tabular-nums",
   padding: "3px 7px",
   borderRadius: "999px",
   border: "none",
@@ -351,7 +351,6 @@ function OtherGymReferenceLine({ reference, compact }: { reference: OtherGymRefe
         letterSpacing: "0.14em",
         color: "var(--ink-50)",
         marginTop: compact ? "4px" : "6px",
-        fontVariantNumeric: "tabular-nums",
       }}
     >
       FIRST TIME HERE · {otherGymReferenceText(reference)}
@@ -666,11 +665,10 @@ const ExercisePage = memo(function ExercisePage({
 
         <h1
           style={{
-            fontSize: "40px",
-            fontWeight: 400,
-            letterSpacing: "-0.02em",
-            lineHeight: "0.95",
-            fontFamily: "var(--font-display)",
+            fontSize: "27px",
+            fontWeight: 500,
+            letterSpacing: "-0.015em",
+            lineHeight: "1.12",
             color: "var(--ink-95)",
             cursor: "pointer",
           }}
@@ -1055,7 +1053,6 @@ const ExercisePage = memo(function ExercisePage({
                         fontWeight: 500,
                         letterSpacing: "0.1em",
                         color: "var(--ink-50)",
-                        fontVariantNumeric: "tabular-nums",
                       }}
                     >
                       LAST {lastSet.weight} × {lastSet.reps}
@@ -1227,16 +1224,13 @@ const ExercisePage = memo(function ExercisePage({
                     style={{
                       gap: "6px",
                       fontFamily: "var(--font-label)",
-                      fontVariantNumeric: "tabular-nums",
                     }}
                   >
                     <span
                       style={{
                         fontFamily: "var(--font-display)",
-                        fontSize: "26px",
-                        fontWeight: 400,
+                        fontSize: "19px",
                         lineHeight: 1,
-                        letterSpacing: "-0.01em",
                         color: "#fff",
                       }}
                     >
@@ -3969,7 +3963,7 @@ export default function WorkoutSessionComponent({
                     </div>
                   )}
                 </div>
-                <div className="text-white leading-none" style={{ fontSize: "32px", fontWeight: 400, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display)" }}>
+                <div className="text-white leading-none" style={{ fontSize: "24px", fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display)" }}>
                   {formatSeconds(restRemainingSeconds)}
                 </div>
               </motion.div>
@@ -4011,7 +4005,7 @@ export default function WorkoutSessionComponent({
             <div style={{ flex: 1, minWidth: 0 }}>
               <h1
                 className="text-ink-95"
-                style={{ fontSize: "20px", fontWeight: 400, letterSpacing: "-0.02em", lineHeight: 1, fontFamily: "var(--font-display)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}
+                style={{ fontSize: "17px", fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}
                 onClick={() => router.push(`/exercise/${encodeURIComponent(lsExercise.name)}?from=session`)}
               >
                 {getExerciseLabel(lsExercise.name)}
@@ -4254,7 +4248,7 @@ export default function WorkoutSessionComponent({
                 {/* Last set comparison */}
                 {lastSet && (
                   <div className="flex flex-col items-start gap-1" style={{ minWidth: "72px", flexShrink: 0 }}>
-                    <div style={{ fontFamily: "var(--font-label)", fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", color: "var(--ink-20)", fontVariantNumeric: "tabular-nums" }}>
+                    <div style={{ fontFamily: "var(--font-label)", fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", color: "var(--ink-20)" }}>
                       LAST {lastSet.weight} × {lastSet.reps}
                     </div>
                     {lsChip && <DeltaChip size="sm" tone={lsChip.tone} arrow={lsChip.arrow} value={lsChip.value} />}
@@ -4326,7 +4320,7 @@ export default function WorkoutSessionComponent({
                 y: 24,
                 transition: { duration: 0.3, ease: "easeOut" },
               }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
+              transition={SPRINGS.glide}
               style={{
                 left: "calc(16px + env(safe-area-inset-left, 0px))",
                 right: "calc(16px + env(safe-area-inset-right, 0px))",
@@ -4364,9 +4358,7 @@ export default function WorkoutSessionComponent({
                 <span
                   className="leading-none"
                   style={{
-                    fontSize: "38px",
-                    fontWeight: 400,
-                    letterSpacing: "-0.03em",
+                    fontSize: "29px",
                     fontVariantNumeric: "tabular-nums",
                     fontFamily: "var(--font-display)",
                     color: "#fff",

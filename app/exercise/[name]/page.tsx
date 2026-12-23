@@ -647,7 +647,7 @@ export default function ExerciseHistoryPage() {
                 .map((set, idx) => (
                   <div key={idx} className="ios-row" style={{ cursor: "default" }}>
                     <span style={{ color: "var(--ink-50)", flex: "1 1 auto" }}>Set {idx + 1}</span>
-                    <span style={{ fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ fontWeight: 500 }}>
                       {set.weight} × {set.reps}
                     </span>
                   </div>

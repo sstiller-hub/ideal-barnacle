@@ -5,7 +5,7 @@ type StatUnitProps = {
   size?: "md" | "sm"
 }
 
-// Every headline number on a screen speaks in this one voice: Bebas numeral,
+// Every headline number on a screen speaks in this one voice: wide numeral,
 // small inline unit, condensed cap underneath.
 export function StatUnit({ value, unit, label, size = "md" }: StatUnitProps) {
   const isSm = size === "sm"
@@ -16,10 +16,9 @@ export function StatUnit({ value, unit, label, size = "md" }: StatUnitProps) {
         <span
           style={{
             fontFamily: "var(--font-display)",
-            fontSize: isSm ? "21px" : "34px",
+            fontSize: isSm ? "16px" : "26px",
             lineHeight: 1,
             color: "var(--ink-95)",
-            fontVariantNumeric: "tabular-nums",
           }}
         >
           {value}

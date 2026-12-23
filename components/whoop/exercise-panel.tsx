@@ -59,10 +59,10 @@ export default function ExercisePanel({
             aria-label="Whoop exercise name"
             style={{
               width: "100%",
-              fontFamily: "var(--font-display)",
-              fontSize: "30px",
-              lineHeight: 1.05,
-              letterSpacing: "0.01em",
+              fontSize: "24px",
+              fontWeight: 500,
+              lineHeight: 1.15,
+              letterSpacing: "-0.01em",
               color: "var(--ink-95)",
               background: "transparent",
               border: "none",
@@ -95,11 +95,10 @@ export default function ExercisePanel({
             <span
               className={exercise.whoopName ? "text-ink-95" : "text-ink-70"}
               style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "30px",
-                lineHeight: 1.05,
-                letterSpacing: "0.01em",
-                textTransform: "uppercase",
+                fontSize: "24px",
+                fontWeight: 500,
+                lineHeight: 1.15,
+                letterSpacing: "-0.01em",
               }}
             >
               {exercise.whoopName ?? aktLabel}

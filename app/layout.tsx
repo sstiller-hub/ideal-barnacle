@@ -1,18 +1,40 @@
 import type React from "react"
 import { Suspense } from "react"
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import localFont from "next/font/local"
 import "./globals.css"
 import UpdateAvailableBanner from "@/components/update-available"
 import SonnerProvider from "@/components/sonner-provider"
 import MobilePreviewWrapper from "@/components/mobile-preview-wrapper"
 import { ThemeProvider } from "@/components/theme-provider"
+import MotionProvider from "@/components/motion-provider"
 import PortraitLock from "@/components/portrait-lock"
 import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 
-const geistSans = Geist({ subsets: ["latin"], variable: "--font-sans" })
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
+// One variable font file (Google Sans Flex, latin, width 75–125, weight
+// 400–700), declared three times. A declaration with a single `font-stretch`
+// pins the width axis, so `--font-display` is always the wide cut and
+// `--font-label` always the condensed one, without a font-stretch at every use.
+const aktSans = localFont({
+  src: "./fonts/GoogleSansFlex.woff2",
+  variable: "--font-akt-sans",
+  weight: "400 700",
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
+})
+const aktDisplay = localFont({
+  src: "./fonts/GoogleSansFlex.woff2",
+  variable: "--font-akt-display",
+  // Starts at 500: numerals are read from arm's length, and 400 is too thin.
+  weight: "500 700",
+  declarations: [{ prop: "font-stretch", value: "110%" }],
+})
+const aktLabel = localFont({
+  src: "./fonts/GoogleSansFlex.woff2",
+  variable: "--font-akt-label",
+  weight: "400 700",
+  declarations: [{ prop: "font-stretch", value: "80%" }],
+})
 
 // Added PWA metadata and viewport configuration
 export const metadata: Metadata = {
@@ -54,7 +76,11 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${aktSans.variable} ${aktDisplay.variable} ${aktLabel.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" href="/akt-app-icon.svg" />
@@ -64,15 +90,17 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <PortraitLock>
-            <Suspense fallback={children}>
-              <MobilePreviewWrapper>{children}</MobilePreviewWrapper>
-            </Suspense>
-            <SonnerProvider />
-            <UpdateAvailableBanner />
-          </PortraitLock>
+          <MotionProvider>
+            <PortraitLock>
+              <Suspense fallback={children}>
+                <MobilePreviewWrapper>{children}</MobilePreviewWrapper>
+              </Suspense>
+              <SonnerProvider />
+              <UpdateAvailableBanner />
+            </PortraitLock>
+          </MotionProvider>
           <Analytics />
           <SpeedInsights />
         </ThemeProvider>

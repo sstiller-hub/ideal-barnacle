@@ -484,7 +484,7 @@ export default function WorkoutSummaryPage() {
         {/* One "Session" band: the four numbers that describe the workout,
             as display numerals over their labels. */}
         <IosCard>
-          <div className="grid grid-cols-4" style={{ gap: "8px" }}>
+          <div className="flex justify-between" style={{ gap: "8px" }}>
             <IosStat value={formatVolumeK(summary.totalVolume)} label="Volume" />
             <IosStat
               value={durationSeconds !== null ? formatDuration(durationSeconds) : dateLabel}
@@ -616,10 +616,9 @@ export default function WorkoutSummaryPage() {
                       <div
                         style={{
                           fontFamily: "var(--font-display)",
-                          fontSize: "26px",
+                          fontSize: "20px",
                           lineHeight: 1,
                           color: "#fff",
-                          fontVariantNumeric: "tabular-nums",
                         }}
                       >
                         {formatVolumeK(volume)}
@@ -693,7 +692,6 @@ export default function WorkoutSummaryPage() {
                             fontSize: "15px",
                             padding: "7px 0",
                             borderBottom: "0.5px solid var(--ios-hairline)",
-                            fontVariantNumeric: "tabular-nums",
                           }}
                         >
                           <span style={{ flex: "1 1 auto", color: "var(--ink-50)" }}>{setIdx + 1}</span>

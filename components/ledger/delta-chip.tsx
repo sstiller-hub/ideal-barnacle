@@ -28,7 +28,6 @@ export function DeltaChip({ tone, arrow, value, pct, context, size = "md" }: Del
         fontSize: isSm ? "8.5px" : "10px",
         fontWeight: 600,
         letterSpacing: "0.05em",
-        fontVariantNumeric: "tabular-nums",
         // Full-strength ink so the faded pct/context spans still clear 4.5:1.
         color: isGood ? "var(--good)" : "var(--ink-70)",
         background: isGood ? "var(--good-tint)" : "var(--ink-04)",

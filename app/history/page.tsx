@@ -175,7 +175,7 @@ export default function HistoryPage() {
                     <div className="grid grid-cols-3 gap-3 mb-3">
                       <HistoryStat value={`${workout.stats.completedSets}`} label="Sets" />
                       <HistoryStat value={`${workout.exercises.length}`} label="Exercises" />
-                      <HistoryStat value={`${(workout.stats.totalVolume / 1000).toFixed(1)}k`} label="lbs" />
+                      <HistoryStat value={`${(workout.stats.totalVolume / 1000).toFixed(1)}K`} label="lbs" />
                     </div>
 
                     <div className="space-y-1 pt-2" style={{ borderTop: `0.5px solid var(--ios-hairline)` }}>
@@ -211,11 +211,9 @@ function HistoryStat({ value, label }: { value: string; label: string }) {
       <div
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: "30px",
-          fontWeight: 400,
+          fontSize: "24px",
           lineHeight: 1,
           color: "#fff",
-          fontVariantNumeric: "tabular-nums",
         }}
       >
         {value}

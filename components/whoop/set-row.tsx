@@ -47,11 +47,10 @@ export default function SetRow({ set, ordinal, checked, onToggle }: SetRowProps)
       <span
         className={checked ? "text-ink-50" : "text-ink-95"}
         style={{
-          fontFamily: "var(--font-mono)",
-          fontSize: "28px",
+          fontFamily: "var(--font-display)",
+          fontSize: "26px",
           fontWeight: 500,
           letterSpacing: "-0.01em",
-          fontVariantNumeric: "tabular-nums",
           textDecoration: checked ? "line-through" : "none",
         }}
       >

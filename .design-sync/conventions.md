@@ -35,7 +35,7 @@ stylesheet.
 | Ink scale | `text-ink-95` `text-ink-90` `text-ink-85` `text-ink-70` `text-ink-50` `text-ink-40` `text-ink-35` `text-ink-30` `text-ink-25` `text-ink-20` (also `bg-ink-*` and `border-ink-*` at `15 12 08 06 04 02`) | **the main tool.** White at an alpha. Body text `text-ink-70`, labels `text-ink-35`, hairlines `border-ink-08`, raised fills `bg-ink-04` |
 | Earned (green) | `text-good` `bg-good-tint` `text-good-ink` `border-good` | a PR, a beaten session, an upward trend — **only** when the athlete beat something |
 | Attention (amber) | `text-warn` `bg-warn-tint` `text-warn-ink` `border-warn` | flags, deload notices, actionable state |
-| Type roles | `font-sans` (Geist, UI) · `font-mono` (Geist Mono) · `font-display` (Bebas Neue — **every headline numeral**) · `font-label` (Archivo Narrow — tracked uppercase micro-labels) | |
+| Type roles | All Google Sans Flex: `font-sans` (UI, titles, names) · `font-display` (wide cut — **every headline numeral**, never words) · `font-label` (condensed cut — tracked uppercase micro-labels). `font-mono` is the system monospace, for code only | |
 | Display sizes | `text-marquee` (48px) `text-hero` (72px) `text-stage` (96px) | big numbers above the normal scale |
 | Radius | `rounded-flat` (1px) `rounded-xs` `rounded-sm` `rounded-md` `rounded-lg` `rounded-xl` `rounded-2xl` | |
 | Glow | `shadow-glow-good` `shadow-glow-warn` `shadow-glow-warn-soft` | "earned light" on signal indicators — use sparingly |
@@ -54,7 +54,7 @@ There is deliberately **no "bad" tone.** Declines and misses are neutral
 
 - Micro-labels are uppercase, tracked, `font-label`, tiny (8–10px), `text-ink-35`:
   `VOLUME`, `SESSIONS`, `WK/WK`, `LAST UPPER · TO BEAT`.
-- Headline numerals are `font-display` with tabular figures and a small inline
+- Headline numerals are `font-display` with a small inline
   unit — that is `StatUnit`'s whole job, so use `StatUnit` rather than
   hand-rolling one.
 - `Button` labels are tracked all-caps by default. For a long or sentence-case

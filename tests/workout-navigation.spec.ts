@@ -422,7 +422,7 @@ test.describe("Active session: exercise detail navigation", () => {
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Bench Press")).toBeVisible()
 
-    // Click the large exercise name heading (Bebas Neue h1 in the exercise card)
+    // Click the large exercise name heading (the h1 in the exercise card)
     await page.getByText("Bench Press").first().click()
 
     await expect(page).toHaveURL(/\/exercise\/Bench%20Press\?from=session/, { timeout: 10000 })

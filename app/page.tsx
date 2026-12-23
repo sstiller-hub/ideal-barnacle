@@ -1665,7 +1665,6 @@ export default function Home() {
                     border: "none",
                     padding: 0,
                     cursor: "pointer",
-                    fontFamily: "var(--font-mono)",
                     fontSize: "11px",
                     color: "var(--ink-70)",
                     flexShrink: 0,
@@ -1775,11 +1774,10 @@ export default function Home() {
               <h1
                 className="text-white"
                 style={{
-                  fontSize: "56px",
-                  fontWeight: 400,
-                  letterSpacing: "-0.01em",
-                  lineHeight: "0.92",
-                  fontFamily: "var(--font-display)",
+                  fontSize: "38px",
+                  fontWeight: 500,
+                  letterSpacing: "-0.02em",
+                  lineHeight: "1.05",
                 }}
               >
                 {selectedTitle}
@@ -1799,10 +1797,8 @@ export default function Home() {
               <div
                 className="flex-shrink-0 text-right"
                 style={{
-                  fontFamily: "var(--font-mono)",
                   fontSize: "12px",
                   color: "var(--ink-50)",
-                  fontVariantNumeric: "tabular-nums",
                   marginBottom: "6px",
                 }}
               >
@@ -2162,7 +2158,6 @@ export default function Home() {
                       background: "transparent",
                       border: "none",
                       padding: "10px 0 0 32px",
-                      fontFamily: "var(--font-mono)",
                       fontSize: "11px",
                       color: "var(--ink-50)",
                       cursor: "pointer",
@@ -2450,17 +2445,6 @@ export default function Home() {
           display: none;
         }
 
-        @keyframes slideUpSheet {
-          from {
-            opacity: 0;
-            transform: translateY(16px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
         @keyframes slideInDown {
           from {
             opacity: 0;
@@ -2549,14 +2533,14 @@ function ReceiptRow({
       <div className="flex flex-col items-end" style={{ gap: "1px" }}>
         {right && (
           <div
-            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)", fontVariantNumeric: "tabular-nums" }}
+            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)" }}
           >
             {right}
           </div>
         )}
         {hint && (
           <div
-            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)", fontVariantNumeric: "tabular-nums" }}
+            style={{ fontSize: "8.5px", fontWeight: 400, color: "var(--ink-50)" }}
           >
             {hint}
           </div>
@@ -2611,10 +2595,9 @@ function AllTimePRCard({
         <span
           style={{
             fontFamily: "var(--font-display)",
-            fontSize: "30px",
+            fontSize: "24px",
             lineHeight: 1,
             color: "var(--ink-95)",
-            fontVariantNumeric: "tabular-nums",
           }}
         >
           {reps}
@@ -2623,10 +2606,9 @@ function AllTimePRCard({
         <span
           style={{
             fontFamily: "var(--font-display)",
-            fontSize: "30px",
+            fontSize: "24px",
             lineHeight: 1,
             color: "var(--ink-95)",
-            fontVariantNumeric: "tabular-nums",
           }}
         >
           {weight}

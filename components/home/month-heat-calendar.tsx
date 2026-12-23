@@ -95,10 +95,8 @@ export function MonthHeatCalendar({
         </span>
         <span
           style={{
-            fontFamily: "var(--font-mono)",
             fontSize: "11px",
             color: "var(--ink-50)",
-            fontVariantNumeric: "tabular-nums",
           }}
         >
           {summaryLabel}
@@ -203,7 +201,6 @@ export function MonthHeatCalendar({
             >
               <span
                 style={{
-                  fontFamily: "var(--font-mono)",
                   fontSize: "9px",
                   fontWeight: isSelected || isToday ? 600 : 400,
                   color,
