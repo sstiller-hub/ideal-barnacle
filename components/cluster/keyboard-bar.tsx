@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useState } from "react"
+import { useKeyboardInset } from "@/hooks/useKeyboardInset"
 
 /**
  * The keyboard accessory bar: glass strip on the visual viewport's bottom edge
@@ -29,7 +29,7 @@ export function SetKeyboardBar({
   onNext: () => void
   onLog: () => void
 }) {
-  const [inset, setInset] = useState(0)
+  const inset = useKeyboardInset()
   // iOS floats its own ▲ ▼ ✓ form-assistant pill over the page just above
   // the keyboard — roughly 20–60pt up from the keyboard's top edge, outside
   // what the visual viewport reports. A bar parked on the viewport's bottom
@@ -40,22 +40,6 @@ export function SetKeyboardBar({
     (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
   const assistantClearance = inset > 0 && isIOS ? 64 : 0
-
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    // The layout viewport does not shrink for the keyboard in a standalone
-    // web app, but the visual viewport does: its bottom edge is the keyboard.
-    const update = () =>
-      setInset(Math.max(0, window.innerHeight - (viewport.offsetTop + viewport.height)))
-    update()
-    viewport.addEventListener("resize", update)
-    viewport.addEventListener("scroll", update)
-    return () => {
-      viewport.removeEventListener("resize", update)
-      viewport.removeEventListener("scroll", update)
-    }
-  }, [])
 
   const step = field === "weight" ? weightStep : 1
   const keepFocus = (event: React.PointerEvent) => event.preventDefault()

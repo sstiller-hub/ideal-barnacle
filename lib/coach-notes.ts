@@ -167,11 +167,6 @@ export function selectWorkoutNotes(notes: CoachNote[], workoutName: string): Coa
   return notes.filter((note) => note.scope === "workout" && coachNoteTarget(note.target) === key)
 }
 
-/** Global notes — the pre-workout screen only, never inside a session. */
-export function selectGlobalNotes(notes: CoachNote[]): CoachNote[] {
-  return notes.filter((note) => note.scope === "global")
-}
-
 /**
  * The threshold a rule cleared, in the note's own vocabulary — the tail of a
  * summary line like "Cleared: Belt Squat RDL 305x8".

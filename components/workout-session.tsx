@@ -2955,7 +2955,16 @@ export default function WorkoutSessionComponent({
         ) : null}
       </header>
 
-      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+      {/* Inside the safe area: some displays put the status icons down one side. */}
+      <div
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          marginLeft: "env(safe-area-inset-left, 0px)",
+          marginRight: "env(safe-area-inset-right, 0px)",
+        }}
+      >
         {pose ? (
           <ClusterStage
             exercise={stageExercise}
@@ -3115,6 +3124,7 @@ export default function WorkoutSessionComponent({
         onOpenChange={setIsReorderOpen}
         exercises={exercises}
         currentExerciseId={exercises[currentExerciseIndex]?.id}
+        getLabel={getExerciseLabel}
         canSaveToRoutine={canSaveToRoutine}
         onApply={applyReorder}
       />
