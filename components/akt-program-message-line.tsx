@@ -120,7 +120,6 @@ export default function AktProgramMessageLine({
       >
         <span
           style={{
-            fontFamily: "var(--font-mono)",
             fontSize: isWarn ? "10px" : "11px",
             fontWeight: 500,
             letterSpacing: isWarn ? "0.14em" : "0.04em",

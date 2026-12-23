@@ -1,5 +1,7 @@
 # Home Screen Redesign — "One ledger, three horizons"
 
+> **Describes the current screen, not the next one.** The rebuild follows `05-cluster-design-language.md`. Font names and sizes below are out of date.
+
 **Target:** `app/page.tsx` (the only file with layout changes; shared components from `docs/design/00-ledger-design-language.md` must exist first).
 **Mockup:** https://claude.ai/code/artifact/4e24a822-ffe2-4fb6-96ff-3e7aaeac184b
 

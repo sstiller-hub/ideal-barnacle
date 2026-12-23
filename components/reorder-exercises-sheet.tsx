@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react"
 import { GripVertical } from "lucide-react"
+import { SPRINGS } from "@/lib/motion"
 
 type ReorderExercise = {
   id: string
@@ -67,7 +68,7 @@ function ReorderRow({
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           className="text-ink-90"
-          style={{ fontSize: "14px", fontWeight: 400, letterSpacing: "-0.01em", fontFamily: "var(--font-display)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+          style={{ fontSize: "14px", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
         >
           {exercise.name}
         </div>
@@ -137,7 +138,7 @@ export function ReorderExercisesSheet({
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 320, damping: 34 }}
+            transition={SPRINGS.sheet}
             onClick={(event) => event.stopPropagation()}
             style={{
               background: "#141417",
@@ -159,7 +160,7 @@ export function ReorderExercisesSheet({
             <div style={{ padding: "12px 20px 8px" }}>
               <h2
                 className="text-ink-95"
-                style={{ fontSize: "22px", fontWeight: 400, letterSpacing: "-0.02em", lineHeight: 1, fontFamily: "var(--font-display)" }}
+                style={{ fontSize: "20px", fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.1 }}
               >
                 Reorder Exercises
               </h2>

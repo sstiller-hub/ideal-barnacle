@@ -49,9 +49,7 @@ export default function TranscriptionHeader({
           <span
             className="text-ink-50"
             style={{
-              fontFamily: "var(--font-mono)",
               fontSize: "12px",
-              fontVariantNumeric: "tabular-nums",
             }}
           >
             {exerciseOrdinal}/{exerciseTotal}

@@ -157,7 +157,7 @@ export default function WorkoutDetailPage() {
         <div className="max-w-2xl mx-auto space-y-6">
           {/* Same session band as the summary screen. */}
           <IosCard>
-            <div className="grid grid-cols-4" style={{ gap: "8px" }}>
+            <div className="flex justify-between" style={{ gap: "8px" }}>
               <IosStat value={formatVolumeK(safeStats.totalVolume)} label="Volume" />
               <IosStat
                 value={
@@ -224,10 +224,9 @@ export default function WorkoutDetailPage() {
                       <div
                         style={{
                           fontFamily: "var(--font-display)",
-                          fontSize: "26px",
+                          fontSize: "20px",
                           lineHeight: 1,
                           color: "#fff",
-                          fontVariantNumeric: "tabular-nums",
                         }}
                       >
                         {formatVolumeK(totalVolume)}
@@ -280,7 +279,6 @@ export default function WorkoutDetailPage() {
                             fontSize: "15px",
                             padding: "7px 0",
                             borderBottom: "0.5px solid var(--ios-hairline)",
-                            fontVariantNumeric: "tabular-nums",
                             opacity: set.completed ? 1 : 0.4,
                           }}
                         >

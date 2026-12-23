@@ -5,6 +5,7 @@ import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "motion/react"
 import { Camera, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { SPRINGS } from "@/lib/motion"
 import {
   describeEquipment,
   getCachedEquipment,
@@ -187,7 +188,7 @@ function EquipmentSheet({
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 320, damping: 34 }}
+            transition={SPRINGS.sheet}
             onClick={(event) => event.stopPropagation()}
             style={{
               background: "#141417",
@@ -205,7 +206,7 @@ function EquipmentSheet({
 
             <h2
               className="text-ink-95"
-              style={{ fontSize: "22px", fontWeight: 400, letterSpacing: "-0.02em", lineHeight: 1, fontFamily: "var(--font-display)", marginTop: "12px" }}
+              style={{ fontSize: "20px", fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.1, marginTop: "12px" }}
             >
               Equipment
             </h2>

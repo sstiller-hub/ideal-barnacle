@@ -1,5 +1,7 @@
 # Ledger Design Language — Shared Foundation
 
+> **Being replaced.** `05-cluster-design-language.md` is the current direction. Its type and motion rules (§1, §2) already apply everywhere and override §2, §3 and §5 below. The layout rules here still describe any screen not yet rebuilt.
+
 **Status:** Approved direction. This file is the shared foundation for two screen redesigns:
 
 - `01-home-screen-spec.md` — Home screen ("One ledger, three horizons")
