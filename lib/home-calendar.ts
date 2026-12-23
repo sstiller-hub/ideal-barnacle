@@ -4,7 +4,10 @@
 // plus the heat level the cell paints. Everything is derived from the workout
 // history and the schedule that Home already loads — no new storage.
 
+import { getDeloadWindows } from "@/lib/deload-history"
+import { isWarmupExercise } from "@/lib/exercise-heuristics"
 import { GROWTH_V2_WEEKLY } from "@/lib/growth-v2-plan"
+import { lastTimeFor, workoutsBefore } from "@/lib/last-time"
 import { getScheduledWorkoutForDate } from "@/lib/schedule-storage"
 import { isSetEligibleForStats } from "@/lib/set-validation"
 import { normalizeExerciseName, type CompletedWorkout } from "@/lib/workout-storage"
@@ -76,17 +79,14 @@ function exerciseVolume(exercise: CompletedWorkout["exercises"][number]): number
  * time that same exercise was trained.
  */
 export function beatenExercises(workout: CompletedWorkout, history: CompletedWorkout[]): boolean[] {
-  const workoutTime = new Date(workout.date).getTime()
-  const earlier = history
-    .filter((candidate) => candidate.id !== workout.id && new Date(candidate.date).getTime() < workoutTime)
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-
+  const earlier = workoutsBefore(workout, history)
+  const windows = getDeloadWindows()
   return (workout.exercises ?? []).map((exercise) => {
-    const key = normalizeExerciseName(exercise.name)
-    const previous = earlier
-      .flatMap((candidate) => candidate.exercises ?? [])
-      .find((candidate) => normalizeExerciseName(candidate.name) === key)
-    return previous !== undefined && exerciseVolume(exercise) > exerciseVolume(previous)
+    if (isWarmupExercise(exercise.name)) return false
+    const previous = lastTimeFor(exercise.name, earlier, windows)
+    if (!previous) return false
+    const before = exerciseVolume(previous)
+    return before > 0 && exerciseVolume(exercise) > before
   })
 }
 
@@ -175,7 +175,7 @@ export function buildDaySummaries({
         sets: workoutSets(workout),
         durationSeconds: workoutDuration(workout),
         beaten: beaten.filter(Boolean).length,
-        total: beaten.length,
+        total: (workout.exercises ?? []).filter((exercise) => !isWarmupExercise(exercise.name)).length,
         routineId: null,
         routineName: workout.name ?? null,
         workoutId: workout.id ?? null,

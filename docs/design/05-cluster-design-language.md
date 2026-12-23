@@ -13,6 +13,7 @@ Approved mockups: <https://claude.ai/artifact/FWaZ87cau2AbhCC3L25xpd> (private t
 | Everything, today | §1 type and §2 motion (shipped with this file) |
 | Workout session | This file (`components/cluster/`) |
 | Home | This file (`components/home/`) |
+| Workout summary | This file (`components/summary/`) |
 | Everything else | Ledger layout until someone rebuilds it on purpose |
 
 Don't mix layouts within a screen: a half-converted screen looks worse than either.
@@ -69,7 +70,7 @@ Unchanged in spirit from Ledger, and stricter:
 - Touch targets are at least 44px, and up to 68px for the controls used mid-set (`--cluster-control`).
 - Shared shapes: `.cluster-round`, `.cluster-pill`, `.cluster-input`.
 
-## 5. The two screens
+## 5. The screens
 
 **Workout, Cluster.** Weight and reps are two gauges; three layouts rearrange them (both gauges, one large gauge, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
 
@@ -94,5 +95,13 @@ How it fits together:
 - Home has no tab bar: the face switcher sits there. History and Settings are buttons at the top.
 - Green is for this week once it passes last week, for exercises that beat last time, and for a best. This week is measured against last week *up to the same day*, and today only counts once it is done.
 - Until the schedule is read, Home shows nothing. A training day must never open as "Rest".
+
+**Workout summary.** The weight gauge's rule for the whole session: last time's total is at twelve o'clock, so a better workout sweeps past it and the rest of the sweep is green. Below it, one tile per exercise with a bar per set; tapping one opens its sets, and what was flagged about it.
+
+How it fits together:
+
+- `lib/last-time.ts` is the one definition of "last time" for logged workouts: earlier than this one, and never a deload week. Home and the summary both use it.
+- `lib/workout-summary.ts` works out every number on the screen; `components/summary/` only draws them.
+- Flags and cleared notes are produced by the server while it saves the workout, so the screen looks for them again after a few seconds.
 
 Numbers in the mockups are samples. Real screens show only logged data, and say so when there is none.
