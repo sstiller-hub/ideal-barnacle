@@ -44,8 +44,11 @@ function toneFor(kind: CoachNoteKind) {
 export function CoachNoteCard({
   note,
   onDismiss,
+  tile = false,
 }: {
   note: CoachNote
+  /** Drawn as a rounded tile, for screens on the cluster design language. */
+  tile?: boolean
   onDismiss: (noteId: string) => void | Promise<boolean | void>
 }) {
   const prefersReducedMotion = usePrefersReducedMotion()
@@ -129,7 +132,7 @@ export function CoachNoteCard({
   }
 
   return (
-    <div style={{ position: "relative", overflow: "hidden", borderRadius: "var(--radius-flat)" }}>
+    <div style={{ position: "relative", overflow: "hidden", flexShrink: 0, borderRadius: tile ? 18 : "var(--radius-flat)" }}>
       {/* Revealed behind the card as it travels; also the keyboard/screen-reader
           path to dismissal, since the gesture itself is invisible.
 
@@ -154,12 +157,16 @@ export function CoachNoteCard({
           background: "var(--ink-04)",
           border: "none",
           borderRadius: "var(--radius-flat)",
-          fontFamily: "var(--font-label)",
-          fontSize: "8px",
-          fontWeight: 600,
-          letterSpacing: "0.16em",
-          textTransform: "uppercase",
-          color: "var(--ink-50)",
+          ...(tile
+            ? { fontSize: "13px", color: "var(--ink-70)" }
+            : {
+                fontFamily: "var(--font-label)",
+                fontSize: "8px",
+                fontWeight: 600,
+                letterSpacing: "0.16em",
+                textTransform: "uppercase",
+                color: "var(--ink-50)",
+              }),
           cursor: "pointer",
           opacity: offset < 0 || dismissFocused ? 1 : 0,
           // Keyboard activation still reaches it — pointer-events only gates
@@ -186,9 +193,13 @@ export function CoachNoteCard({
           // Vertical scrolling still belongs to the page; the horizontal axis
           // is the card's, which is what keeps the pager from paging mid-swipe.
           touchAction: "pan-y",
-          background: "var(--ink-02)",
-          borderLeft: `2px solid ${tone.rule}`,
-          borderRadius: "var(--radius-flat)",
+          ...(tile
+            ? { background: "var(--tile)", borderRadius: 18 }
+            : {
+                background: "var(--ink-02)",
+                borderLeft: `2px solid ${tone.rule}`,
+                borderRadius: "var(--radius-flat)",
+              }),
         }}
       >
         <button
@@ -204,7 +215,8 @@ export function CoachNoteCard({
             textAlign: "left",
             background: "transparent",
             border: "none",
-            padding: "7px 10px",
+            padding: tile ? "11px 16px" : "7px 10px",
+            minHeight: tile ? "44px" : undefined,
             cursor: hasDetail ? "pointer" : "default",
           }}
         >
@@ -212,17 +224,25 @@ export function CoachNoteCard({
             <span
               style={{
                 flexShrink: 0,
-                fontFamily: "var(--font-label)",
-                fontSize: "8px",
-                fontWeight: 600,
-                letterSpacing: "0.16em",
-                textTransform: "uppercase",
-                color: tone.pill,
-                background: tone.tint,
-                border: `1px solid ${tone.border}`,
-                borderRadius: "var(--radius-flat)",
-                padding: "2px 5px",
-                lineHeight: 1.1,
+                ...(tile
+                  ? {
+                      fontSize: "13px",
+                      textTransform: "capitalize",
+                      color: note.kind === "flag" ? "var(--warn)" : "var(--ink-50)",
+                    }
+                  : {
+                      fontFamily: "var(--font-label)",
+                      fontSize: "8px",
+                      fontWeight: 600,
+                      letterSpacing: "0.16em",
+                      textTransform: "uppercase",
+                      color: tone.pill,
+                      background: tone.tint,
+                      border: `1px solid ${tone.border}`,
+                      borderRadius: "var(--radius-flat)",
+                      padding: "2px 5px",
+                      lineHeight: 1.1,
+                    }),
               }}
             >
               {note.kind}
@@ -231,7 +251,7 @@ export function CoachNoteCard({
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: "11px",
+                fontSize: tile ? "15px" : "11px",
                 fontWeight: 400,
                 lineHeight: 1.35,
                 color: "var(--ink-85)",
@@ -265,10 +285,10 @@ export function CoachNoteCard({
                 marginTop: "6px",
                 paddingTop: "6px",
                 borderTop: "1px solid var(--ink-06)",
-                fontSize: "10.5px",
+                fontSize: tile ? "15px" : "10.5px",
                 fontWeight: 400,
                 lineHeight: 1.45,
-                color: "var(--ink-50)",
+                color: tile ? "var(--ink-70)" : "var(--ink-50)",
               }}
             >
               {note.detail}
@@ -291,8 +311,10 @@ export function CoachNoteList({
   label,
   className,
   style,
+  tile = false,
 }: {
   notes: CoachNote[]
+  tile?: boolean
   onDismiss: (noteId: string) => void | Promise<boolean | void>
   label?: string
   className?: string
@@ -319,7 +341,7 @@ export function CoachNoteList({
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
         {notes.map((note) => (
-          <CoachNoteCard key={note.id} note={note} onDismiss={onDismiss} />
+          <CoachNoteCard key={note.id} note={note} onDismiss={onDismiss} tile={tile} />
         ))}
       </div>
     </div>

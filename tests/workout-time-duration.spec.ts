@@ -473,7 +473,7 @@ test.describe("Session completion — timing saved correctly", () => {
     await expect(page.getByText("SQUAT")).toBeVisible()
 
     // Click the FINISH button (no confirmation dialog — it calls finishWorkout() directly)
-    const finishBtn = page.getByRole("button", { name: "FINISH" })
+    const finishBtn = page.getByRole("button", { name: "Finish", exact: true })
     await expect(finishBtn).toBeVisible({ timeout: 10000 })
     await expect(finishBtn).toBeEnabled()
     await finishBtn.click()

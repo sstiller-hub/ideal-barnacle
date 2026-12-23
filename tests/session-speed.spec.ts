@@ -16,6 +16,8 @@ const routine = {
 
 async function startSession(page: import("@playwright/test").Page) {
   await page.addInitScript((routineSeed) => {
+    // The set list shows every set's fields at once.
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -30,8 +32,8 @@ const weightOf = (page: import("@playwright/test").Page, n = 0) =>
 const repsOf = (page: import("@playwright/test").Page, n = 0) =>
   page.locator('input[type="number"]').nth(n * 2 + 1)
 
-test.describe("Rest dock", () => {
-  test("is the countdown and its controls, and nothing else", async ({ page }) => {
+test.describe("Rest", () => {
+  test("offers the countdown and its three controls", async ({ page }) => {
     await startSession(page)
 
     await weightOf(page).fill("100")
@@ -40,13 +42,10 @@ test.describe("Rest dock", () => {
 
     await expect(page.getByRole("button", { name: "Skip rest" })).toBeVisible()
 
-    // No up-next panel: the set it named, its weight and reps, and the button
-    // to log it are all already on the exercise screen behind the dock.
-    await expect(page.getByText(/UP NEXT/i)).toHaveCount(0)
-    await expect(page.getByRole("button", { name: /LOG SET/i })).toHaveCount(0)
-    await expect(page.getByText(/SET 02 · Overhand Row/)).toHaveCount(0)
-
-    // Just the countdown and its three controls.
+    // The main button is Skip until rest ends, so a set can't be logged by a
+    // thumb that was reaching for the timer.
+    await expect(page.getByRole("button", { name: /^Log/ })).toHaveCount(0)
+    await expect(page.getByRole("timer")).toHaveText(/^(5:00|4:5\d)$/)
     await expect(page.getByRole("button", { name: "−30" })).toBeVisible()
     await expect(page.getByRole("button", { name: "+30" })).toBeVisible()
   })
@@ -72,7 +71,7 @@ test.describe("Rest dock", () => {
     expect(toSeconds(after)).toBeLessThan(toSeconds(before))
   })
 
-  test("Skip dismisses the dock outright in one tap", async ({ page }) => {
+  test("Skip ends rest outright in one tap", async ({ page }) => {
     await startSession(page)
 
     await weightOf(page).fill("100")
@@ -82,12 +81,12 @@ test.describe("Rest dock", () => {
     await expect(page.getByRole("button", { name: "Skip rest" })).toBeVisible()
     await page.getByRole("button", { name: "Skip rest" }).click()
 
-    // One tap and the dock is gone — no count-up, no second dismissal.
+    // One tap and it is over: no count-up, no second dismissal.
     await expect(page.getByRole("button", { name: "Skip rest" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "+30" })).toHaveCount(0)
   })
 
-  test("the dock leaves on its own when the countdown runs out", async ({ page }) => {
+  test("rest ends on its own when the countdown runs out", async ({ page }) => {
     await startSession(page)
 
     await weightOf(page).fill("100")
@@ -116,7 +115,7 @@ test.describe("Auto-advance", () => {
     }
 
     await expect(page.getByText("Incline Dumbbell Bench").first()).toBeVisible()
-    await expect(page.getByText(/EXERCISE 2 OF 2/)).toBeVisible()
+    await expect(page.locator('[aria-current="step"]')).toHaveAccessibleName(/^Exercise 2 of 2/)
   })
 })
 

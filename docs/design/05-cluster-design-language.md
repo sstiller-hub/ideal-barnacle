@@ -11,7 +11,7 @@ Approved mockups: <https://claude.ai/artifact/FWaZ87cau2AbhCC3L25xpd> (private t
 | Screen | Follows |
 |---|---|
 | Everything, today | §1 type and §2 motion (shipped with this file) |
-| Workout session | This file, once rebuilt as Cluster. Until then, Ledger layout |
+| Workout session | This file (`components/cluster/`) |
 | Home | This file, once rebuilt as Faces. Until then, Ledger layout |
 | Everything else | Ledger layout until someone rebuilds it on purpose |
 
@@ -30,6 +30,7 @@ One family, Google Sans Flex, at three widths. The font file is in the repo (`ap
 
 - **Names keep their own capitalisation.** The old display face drew everything in capitals; this one doesn't, and shouldn't be made to.
 - **`tabular-nums` is only for numbers that change in place** (timers, weight and rep inputs). In this font it also widens spaces, "×" and punctuation, so "80 × 11" looks gappy.
+- The gauges' rolling numerals are the one exception to the tokens: `components/cluster/rolling-number.tsx` uses the text face and sets the width axis itself, so a gain can widen the figures.
 - Rebuilt screens use sentence case and nothing below 13px.
 - Exercise names run to 35 characters ("Technogym Triceps Extension Machine"). Design titles for that length.
 
@@ -45,7 +46,7 @@ Springs live in `lib/motion.ts`. Use one of the three; don't write a stiffness i
 
 - **Move what is there.** When a state changes, the same element travels to its new place and size. Fade something in only if it is genuinely new.
 - **Never block input.** Every animation can be interrupted, and a tap mid-animation acts on the new state.
-- **Animate `transform` and `opacity` only.** For anything that updates every frame, write to the element from a motion value; don't set React state per frame.
+- **Animate `transform` and `opacity` only.** For anything that updates every frame, write to the element from a motion value; don't set React state per frame. Dozens of small moving marks belong on a canvas: the gauge ticks were 49 elements each, and restyling them cost more than everything else on the screen.
 - **No transform on a page wrapper.** It re-anchors every `position: fixed` child, which is why page transitions only fade (`app/template.tsx`).
 - **Reduce Motion** is handled by `MotionProvider` for `motion` elements: they jump to position and may still fade. CSS animations need their own media query.
 
@@ -63,14 +64,22 @@ Unchanged in spirit from Ledger, and stricter:
 ## 4. Surfaces, for rebuilt screens
 
 - No hairlines or 1px-radius boxes. Group with space first, then with a tile.
-- Tiles are `#131313` with a 30px radius; a tray inside a tile is `#1f1f1f` with a 23px radius, so the corners stay concentric.
+- Tiles are `--tile` with `--radius-tile` (30px); a tray inside a tile is `--tray` with `--radius-tray` (23px), so the corners stay concentric.
 - Buttons are full pills. The main action is white with black text; there is one per screen.
-- Touch targets are at least 44px, and 68px for the controls used mid-set.
-- Add these as tokens in the pull request that first uses them.
+- Touch targets are at least 44px, and up to 68px for the controls used mid-set (`--cluster-control`).
+- Shared shapes: `.cluster-round`, `.cluster-pill`, `.cluster-input`.
 
 ## 5. The two screens
 
 **Workout, Cluster.** Weight and reps are two gauges; three layouts rearrange them (both gauges, one large gauge, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
+
+How it fits together:
+
+- The gauges are drawn once, behind the exercise pager. Pages slide past and carry only the name, the inputs and the list, so the dials roll to new values instead of sliding away.
+- `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a short screen and an unfolded foldable.
+- The main button is always the next step: log, skip rest, next exercise, finish. It ignores taps for a moment after logging, because it changes meaning under the same thumb.
+- Set once, then left alone (equipment, seat, weight step, plate math, set count) lives in the options sheet, not on the screen.
+- An exercise is rated during the rest after it, since the screen has already moved on.
 
 **Home, Faces.** One set of 31 shapes rearranges into today's sets, weekly volume, the month and a best lift. Swiping drags the rearrangement directly.
 

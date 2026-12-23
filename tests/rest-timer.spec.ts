@@ -18,6 +18,7 @@ const routine = {
 test("starts rest timer after completing a set", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -48,6 +49,7 @@ test("starts rest timer after completing a set", async ({ page }) => {
 test("rest timer persists after reload", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -94,6 +96,7 @@ test("rest timer persists after reload", async ({ page }) => {
 test("rest timer restarts when a set is unchecked and checked again", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")

@@ -1,11 +1,13 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
 type WaitingWorker = ServiceWorker | null
 
 export default function UpdateAvailableBanner() {
+  const pathname = usePathname()
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const waitingWorkerRef = useRef<WaitingWorker>(null)
 
@@ -54,7 +56,9 @@ export default function UpdateAvailableBanner() {
     }
   }, [])
 
-  if (!updateAvailable) return null
+  // Mid-workout it would cover the Log button, and nobody should be reloading
+  // between sets. It is waiting on whichever screen comes next.
+  if (!updateAvailable || pathname === "/workout/session") return null
 
   return (
     <div className="fixed bottom-4 left-4 right-4 z-50">

@@ -107,6 +107,12 @@
   --text-hero: 72px;
   --text-stage: 96px;
 
+  /* Surfaces for rebuilt screens (docs/design/05-cluster-design-language.md §4) */
+  --tile: #131313;
+  --tray: #1F1F1F;
+  --radius-tile: 30px;
+  --radius-tray: 23px;
+
   /* Radius — entries not already covered by the calc-derived scale below */
   --radius-flat: 1px;
   --radius-xs: 4px;
@@ -936,4 +942,96 @@
   .ios-switch {
     transition: none;
   }
+}
+
+/* ==========================================================================
+   Workout cluster (components/cluster). Layout and motion live in the
+   components; these are the shapes repeated across them.
+   ========================================================================== */
+
+.cluster-block {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ink-20);
+  transition: background-color var(--duration-slow);
+}
+
+.cluster-block[data-current="true"] {
+  background: var(--ink-50);
+}
+
+.cluster-round {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--tray);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--duration-fast), opacity var(--duration-fast);
+}
+
+.cluster-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--tray);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: background-color var(--duration-fast), opacity var(--duration-fast);
+}
+
+.cluster-round:active,
+.cluster-pill:active {
+  background: #343434;
+}
+
+.cluster-round:disabled,
+.cluster-pill:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cluster-input {
+  width: 92px;
+  height: 40px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 14px;
+  outline: none;
+  background: var(--ink-08);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.cluster-input::placeholder {
+  color: var(--ink-50);
+  font-weight: 400;
+}
+
+/* One height for −, the main button and +; shorter screens get shorter ones. */
+.cluster-shell {
+  --cluster-control: clamp(56px, calc(var(--app-vh) * 0.08), 68px);
 }

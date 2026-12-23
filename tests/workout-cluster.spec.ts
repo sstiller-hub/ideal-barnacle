@@ -1,0 +1,270 @@
+import { test, expect, type Page } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+
+// The workout cluster: two gauges set with − and +, one main button that is
+// always the next step, three layouts of the same parts, and a progress bar
+// for the whole workout.
+
+const routine = {
+  id: "cluster-routine",
+  name: "Cluster Routine",
+  description: "Demo routine",
+  estimatedTime: "30 min",
+  category: "Test",
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  exercises: [
+    { id: "ex-1", name: "Overhand Row", type: "strength", targetSets: 2, targetReps: "8-10", notes: "Rest 2m" },
+    { id: "ex-2", name: "Incline Dumbbell Bench", type: "strength", targetSets: 1, targetReps: "8-10", notes: "Rest 2m" },
+  ],
+}
+
+const pastWorkout = {
+  id: "past-1",
+  name: "Cluster Routine",
+  date: new Date(Date.now() - 7 * 86400000).toISOString(),
+  duration: 1800,
+  exercises: [
+    {
+      id: "ex-1",
+      name: "Overhand Row",
+      targetSets: 2,
+      targetReps: "8-10",
+      completed: true,
+      sets: [
+        { id: "p1", weight: 100, reps: 8, completed: true },
+        { id: "p2", weight: 100, reps: 8, completed: true },
+      ],
+    },
+    {
+      id: "ex-2",
+      name: "Incline Dumbbell Bench",
+      targetSets: 1,
+      targetReps: "8-10",
+      completed: true,
+      sets: [{ id: "p3", weight: 60, reps: 9, completed: true }],
+    },
+  ],
+  stats: { totalSets: 3, completedSets: 3, totalVolume: 2140, totalReps: 25 },
+}
+
+async function start(page: Page, { history = true, layout }: { history?: boolean; layout?: string } = {}) {
+  await page.addInitScript(
+    ({ routineSeed, historySeed, layoutSeed }) => {
+      if (localStorage.getItem("cluster-seeded")) return
+      localStorage.clear()
+      localStorage.setItem("cluster-seeded", "1")
+      localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
+      if (historySeed) localStorage.setItem("workout_history", JSON.stringify([historySeed]))
+      if (layoutSeed) localStorage.setItem("akt_cluster_layout_v1", layoutSeed)
+    },
+    { routineSeed: routine, historySeed: history ? pastWorkout : null, layoutSeed: layout ?? null },
+  )
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
+  await expect(page.getByRole("heading", { name: "Overhand Row" })).toBeVisible()
+}
+
+const action = (page: Page) => page.getByTestId("cluster-action")
+const readout = (page: Page) => page.getByTestId("workout-readout")
+const savedSession = (page: Page) =>
+  page.evaluate(() => {
+    const id = localStorage.getItem("currentSessionId")
+    return JSON.parse(localStorage.getItem("workoutSessions") || "[]").find((session: any) => session.id === id)
+  })
+const savedSets = (page: Page) =>
+  savedSession(page).then((current) => {
+    return current.exercises.flatMap((exercise: any) =>
+      exercise.sets.map((set: any) => [set.weight, set.reps, Boolean(set.completed)]),
+    )
+  })
+// The main button ignores a second tap for a moment after logging.
+const pastTheBounce = (page: Page) => page.waitForTimeout(450)
+
+test("a whole workout runs on the main button", async ({ page }) => {
+  await start(page)
+  await expect(readout(page)).toHaveText(/3 sets\s*30 min left/)
+
+  await expect(action(page)).toHaveAccessibleName("Log 100 × 8")
+  await action(page).click()
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  await expect(readout(page)).toHaveText(/2 sets\s*20 min left/)
+  await pastTheBounce(page)
+  await action(page).click()
+
+  await action(page).click()
+  // The last set of an exercise hands over to the next one.
+  await expect(page.locator('[aria-current="step"]')).toHaveAccessibleName(/^Exercise 2 of 2/)
+  await pastTheBounce(page)
+  await action(page).click()
+
+  await expect(action(page)).toHaveAccessibleName("Log 60 × 9")
+  await action(page).click()
+  // Nothing left to rest for.
+  await expect(action(page)).toHaveAccessibleName("Finish workout")
+  await expect(readout(page)).toHaveText("All sets done")
+  await pastTheBounce(page)
+  await action(page).click()
+  await page.waitForURL(/workout-summary/)
+
+  const history = await page.evaluate(() => JSON.parse(localStorage.getItem("workout_history") || "[]"))
+  expect(history[0].stats).toMatchObject({ completedSets: 3, totalVolume: 100 * 8 * 2 + 60 * 9 })
+})
+
+test("a double tap on Log does not also skip the rest it started", async ({ page }) => {
+  await start(page)
+  await action(page).dblclick()
+  await page.waitForTimeout(500)
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  expect(await savedSets(page)).toEqual([[100, 8, true], [100, 8, false], [60, 9, false]])
+})
+
+test("− and + set the chosen gauge: weight first, reps after tapping it", async ({ page }) => {
+  await start(page)
+  await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
+  await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
+  await expect(action(page)).toHaveAccessibleName("Log 110 × 8")
+  await expect(page.getByTestId("set-comparison").first()).toHaveText("Personal best")
+
+  await page.getByRole("button", { name: "Adjust reps" }).first().click()
+  await page.getByRole("button", { name: "Decrease reps by 1" }).click()
+  await expect(action(page)).toHaveAccessibleName("Log 110 × 7")
+  expect((await savedSets(page))[0]).toEqual([110, 7, false])
+})
+
+test("holding + keeps stepping, and letting go adds nothing extra", async ({ page }) => {
+  await start(page)
+  const plus = page.getByRole("button", { name: "Increase weight by 5 pounds" })
+  await plus.hover()
+  await page.mouse.down()
+  await page.waitForTimeout(1100)
+  await page.mouse.up()
+  const weight = (await savedSets(page))[0][0]
+  expect(weight).toBeGreaterThanOrEqual(120)
+  await page.waitForTimeout(400)
+  expect((await savedSets(page))[0][0]).toBe(weight)
+})
+
+test("tapping the chosen gauge's number types a weight, decimals included", async ({ page }) => {
+  await start(page)
+  const weight = page.getByTestId("exercise-page").first().getByLabel("Weight, set 1")
+  await weight.click()
+  await expect(weight).toBeFocused()
+  await expect(page.getByTestId("set-keyboard-bar")).toBeVisible()
+  await weight.fill("87.5")
+  await weight.blur()
+  await expect(action(page)).toHaveAccessibleName("Log 87.5 × 8")
+})
+
+test("logging with a value missing asks for it instead of logging", async ({ page }) => {
+  await start(page, { history: false })
+  await expect(action(page)).toHaveAccessibleName("Log set")
+  await action(page).click()
+  await expect(page.getByText("Enter weight")).toBeVisible()
+  await expect(page.getByTestId("exercise-page").first().getByLabel("Weight, set 1")).toBeFocused()
+  expect((await savedSets(page))[0][2]).toBe(false)
+})
+
+test("the three layouts keep the same set, and the choice is remembered", async ({ page }) => {
+  await start(page)
+  await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
+
+  await page.getByRole("button", { name: "Gauges and set list" }).click()
+  await expect(page.getByTestId("exercise-page").first().getByTestId("set-row")).toHaveCount(2)
+  await expect(page.getByTestId("exercise-page").first().getByLabel("Weight, set 1")).toHaveValue("105")
+
+  await page.getByRole("button", { name: "One large gauge" }).click()
+  await expect(page.getByTestId("set-row")).toHaveCount(0)
+  await expect(action(page)).toHaveAccessibleName("Log 105 × 8")
+
+  await page.reload()
+  await expect(page.getByRole("button", { name: "One large gauge" })).toHaveAttribute("aria-pressed", "true")
+})
+
+test("rest is adjusted with the same two buttons", async ({ page }) => {
+  await start(page)
+  await action(page).click()
+  await expect(page.getByRole("timer")).toHaveText(/^(2:00|1:5\d)$/)
+  await page.getByRole("button", { name: "+30" }).click()
+  await expect(page.getByRole("timer")).toHaveText(/^2:[23]\d$/)
+  await page.getByRole("button", { name: "−30" }).click()
+  await page.getByRole("button", { name: "−30" }).click()
+  await expect(page.getByRole("timer")).toHaveText(/^1:[23]\d$/)
+})
+
+test("an exercise is rated during the rest that follows it", async ({ page }) => {
+  await start(page)
+  await action(page).click()
+  await expect(page.getByTestId("exercise-rating")).toHaveCount(0)
+  await pastTheBounce(page)
+  await action(page).click()
+  await action(page).click()
+
+  const rating = page.getByTestId("exercise-rating")
+  await expect(rating).toContainText("Overhand Row")
+  await rating.getByRole("button", { name: "Felt good" }).click()
+  await expect(rating).toContainText("Felt good")
+  expect((await savedSession(page)).exercises[0].rating).toBe("thumbs_up")
+
+  await rating.getByRole("button", { name: "Undo" }).click()
+  await expect(rating).toContainText("How did it feel?")
+})
+
+test("the readout switches to time and volume so far", async ({ page }) => {
+  await start(page)
+  await action(page).click()
+  await readout(page).click()
+  await expect(readout(page)).toHaveText(/\d+:\d{2} in\s*800 lb lifted/)
+})
+
+test.describe("fits the screen", () => {
+  for (const [name, viewport] of Object.entries({
+    phone: { width: 390, height: 844 },
+    "small Safari tab": { width: 375, height: 560 },
+    "unfolded foldable": { width: 880, height: 780 },
+  })) {
+    test(name, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await start(page)
+      for (const layout of ["Both gauges", "One large gauge", "Gauges and set list"]) {
+        await page.getByRole("button", { name: layout }).click()
+        await page.waitForTimeout(700)
+        // Every dial's numerals and every control stay inside the pager's box.
+        const overflow = await page.evaluate(() => {
+          const pager = document.querySelector('[data-testid="exercise-pager"]')!.getBoundingClientRect()
+          const page0 = document.querySelector('[data-testid="exercise-page"]')!
+          return Array.from(page0.querySelectorAll('input, .cluster-pill, [data-testid="set-comparison"]'))
+            .filter((node) => !node.closest('[data-testid="set-list"]'))
+            .map((node) => node.getBoundingClientRect())
+            .filter((box) => box.left < pager.left - 1 || box.right > pager.right + 1 || box.bottom > pager.bottom + 1)
+            .length
+        })
+        expect(overflow, layout).toBe(0)
+      }
+    })
+  }
+})
+
+test.describe("accessibility", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+  })
+
+  const check = async (page: Page, name: string) => {
+    await page.waitForTimeout(500)
+    const results = await new AxeBuilder({ page: page as any }).exclude("nextjs-portal").analyze()
+    expect(results.violations, name).toEqual([])
+  }
+
+  test("every layout, rest and the options pass", async ({ page }) => {
+    await start(page)
+    await check(page, "gauges")
+    await page.getByRole("button", { name: "Gauges and set list" }).click()
+    await check(page, "set list")
+    await page.getByRole("button", { name: "Exercise options" }).click()
+    await check(page, "options")
+    await page.getByRole("dialog").getByRole("button", { name: "Done" }).click()
+    await page.getByRole("button", { name: "One large gauge" }).click()
+    await action(page).click()
+    await check(page, "rest")
+  })
+})
