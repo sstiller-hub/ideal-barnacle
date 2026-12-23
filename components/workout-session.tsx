@@ -3,8 +3,6 @@
 import type React from "react"
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
-import { SPRINGS } from "@/lib/motion"
 import { useRouter } from "next/navigation"
 import { type WorkoutRoutine, getRoutineById, saveRoutine } from "@/lib/routine-storage"
 import {
@@ -28,23 +26,13 @@ import {
   REP_MAX,
   REP_MIN,
 } from "@/lib/set-validation"
-import { dropWeightPlan, lighterSetTarget } from "@/lib/volume-target"
 import { withoutDeloadWorkouts } from "@/lib/deload-history"
-import { WEIGHT_STEP_CHOICES, roundToStep, saveWeightStep, type WeightStep } from "@/lib/weight-step"
+import { roundToStep, saveWeightStep } from "@/lib/weight-step"
 import { getWeightStepForExercise } from "@/lib/exercise-weight-step"
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
 import { supabase } from "@/lib/supabase"
 import { isWarmupExercise } from "@/lib/exercise-heuristics"
-import { formatWorkoutDate } from "@/lib/workout-date"
-import {
-  GYM_LABELS,
-  capeNoteForExercise,
-  fetchCapeContext,
-  otherGymReference,
-  type CapeContext,
-  type Gym,
-  type OtherGymReference,
-} from "@/lib/gym"
+import { capeNoteForExercise, fetchCapeContext, type CapeContext, type Gym } from "@/lib/gym"
 import {
   getCurrentInProgressSession,
   deleteSession,
@@ -67,10 +55,10 @@ import {
 } from "@/lib/workout-draft-storage"
 import { attemptWorkoutSync, ensureWorkoutSync } from "@/lib/workout-sync"
 import { clearActiveWorkoutRoute } from "@/lib/active-workout-route"
-import { computeAverageSecondsPerSet, classifyPace } from "@/lib/workout-analytics"
+import { computeAverageSecondsPerSet } from "@/lib/workout-analytics"
 import { getMachineSettings, saveMachineSettings } from "@/lib/machine-settings-storage"
 import { loadExerciseSettings, saveExerciseSettings } from "@/lib/supabase-exercise-settings"
-import { recordRestExtension, getRestExtensionTrend, type RestExtensionTrend } from "@/lib/rest-extension-storage"
+import { recordRestExtension } from "@/lib/rest-extension-storage"
 import {
   buildTransitionSample,
   loadPendingTransition,
@@ -79,31 +67,26 @@ import {
   recordTransitionSample,
   savePendingTransition,
 } from "@/lib/exercise-transition-storage"
-import {
-  ArrowLeft,
-  AlertCircle,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ListOrdered,
-  SkipForward,
-  ThumbsDown,
-  ThumbsUp,
-} from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { ReorderExercisesSheet } from "@/components/reorder-exercises-sheet"
 import { LANDSCAPE_MOBILE_QUERY } from "@/components/portrait-lock"
-import { StatUnit } from "@/components/ledger/stat-unit"
 import { SessionClock } from "@/components/ledger/session-clock"
-import { DeltaChip } from "@/components/ledger/delta-chip"
 import { plural } from "@/lib/utils"
 import { haptic, playRestChime, primeRestChime } from "@/lib/session-feedback"
 import { CoachNoteList } from "@/components/coach-note-card"
-import { EquipmentChip } from "@/components/equipment-capture"
-import { describeEquipment, getCachedEquipment, usesWeightStack, type EquipmentRecord } from "@/lib/equipment"
+import { describeEquipment, getCachedEquipment, loadActiveEquipment, usesWeightStack } from "@/lib/equipment"
 import { useCoachNotes } from "@/hooks/useCoachNotes"
-import type { CoachNote } from "@/lib/coach-notes"
-
-type ExerciseRating = "thumbs_up" | "thumbs_down" | null
+import { CLUSTER_LAYOUTS, clusterPose, type ClusterLayout } from "@/lib/cluster-layout"
+import { compareSet, type LastSet } from "@/lib/set-comparison"
+import { calculatePlates, getMaxPlateForExercise } from "@/lib/plate-math"
+import { minutesLeft } from "@/lib/time-left"
+import type { SetFieldHandlers } from "@/components/cluster/set-field"
+import { ClusterExercisePage, type ExerciseRating, type RatingTarget } from "@/components/cluster/exercise-page"
+import { ClusterStage, formatClock, type RestClock } from "@/components/cluster/stage"
+import { ClusterActions, ClusterToolbar } from "@/components/cluster/controls"
+import { WorkoutProgressBar, type ProgressExercise } from "@/components/cluster/progress-bar"
+import { ExerciseOptionsSheet } from "@/components/cluster/options-sheet"
+import { SetKeyboardBar } from "@/components/cluster/keyboard-bar"
 
 type Exercise = {
   id: string
@@ -147,215 +130,15 @@ function extractRestSeconds(notes?: string): number {
   return 90
 }
 
+const LAYOUT_KEY = "akt_cluster_layout_v1"
+const REST_ADJUST_SECONDS = 30
+const NO_LAST_SETS: Array<LastSet | null> = []
+
 // Headline volume in the ledger's k-vocabulary: "1.2K", "22.9K", "850".
 function formatVolumeK(value: number): string {
   const abs = Math.abs(Math.round(value))
   if (abs >= 1000) return `${(abs / 1000).toFixed(1)}K`
   return `${abs}`
-}
-
-// Past ~20 reps a lighter set stops being the same lift, so the "go lighter"
-// helper never asks for more than this.
-const LIGHTER_SET_REP_CAP = 20
-
-const lighterChipStyle: React.CSSProperties = {
-  fontFamily: "var(--font-label)",
-  fontSize: "8.5px",
-  fontWeight: 600,
-  letterSpacing: "0.1em",
-  padding: "3px 7px",
-  borderRadius: "999px",
-  border: "none",
-  background: "var(--ink-12)",
-  boxShadow: "inset 0 0 0 0.5px var(--ink-15)",
-  touchAction: "manipulation",
-  cursor: "pointer",
-}
-
-// The equipment's weight step as a chip: "±10". A native select, so picking
-// one is the system wheel on iOS. "Auto" goes back to the photo / history /
-// 5 lb default.
-function WeightStepChip({
-  exerciseName,
-  weightStep,
-  onChange,
-}: {
-  exerciseName: string
-  weightStep: WeightStep
-  onChange: (step: number | null) => void
-}) {
-  const auto = weightStep.source !== "set"
-  const choices: number[] = [...WEIGHT_STEP_CHOICES]
-  if (!choices.includes(weightStep.step)) choices.push(weightStep.step)
-  choices.sort((a, b) => a - b)
-  const autoLabel =
-    weightStep.source === "photo"
-      ? "from photo"
-      : weightStep.source === "history"
-        ? "from your log"
-        : "default"
-  return (
-    <label
-      className="ios-chip transition-colors duration-150"
-      style={{ position: "relative", padding: "5px 10px", fontSize: "13px", fontVariantNumeric: "tabular-nums" }}
-      data-testid="weight-step-chip"
-    >
-      <span data-testid="weight-step-value">±{weightStep.step}</span>
-      <select
-        aria-label={`Weight step for ${exerciseName}: ${weightStep.step} lb${auto ? `, automatic (${autoLabel})` : ""}`}
-        value={auto ? "auto" : String(weightStep.step)}
-        onChange={(event) => {
-          const value = event.target.value
-          onChange(value === "auto" ? null : Number(value))
-        }}
-        style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer" }}
-      >
-        <option value="auto">Auto ({auto ? `${weightStep.step} lb, ${autoLabel}` : "photo or log"})</option>
-        {choices.map((step) => (
-          <option key={step} value={String(step)}>
-            {step} lb steps
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
-
-// Map the existing getSetComparison result onto DeltaChip props (§A4 table).
-// Returns null when there is no chip to show (no-history or missing data).
-function setComparisonToChip(
-  comparison: { status: string } | null,
-  set: { weight: number | null; reps: number | null },
-  last: { weight: number; reps: number } | null,
-): { tone: "good" | "neutral"; arrow?: "up" | "down"; value: string } | null {
-  if (!comparison || comparison.status === "no-history") return null
-  if (typeof set.weight !== "number" || typeof set.reps !== "number") return null
-  switch (comparison.status) {
-    case "pr":
-      return { tone: "good", value: `PR · ${set.weight} × ${set.reps}` }
-    case "progressed": {
-      if (!last) return null
-      const weightDelta = set.weight - last.weight
-      const repsDelta = set.reps - last.reps
-      const value = weightDelta > 0 ? `+${weightDelta} LB` : `+${repsDelta} ${plural(repsDelta, "REP", "REPS")}`
-      return { tone: "good", arrow: "up", value }
-    }
-    case "volume": {
-      if (!last) return null
-      const volumeDelta = Math.round(set.weight * set.reps - last.weight * last.reps)
-      return { tone: "good", arrow: "up", value: `+${volumeDelta} LB VOL` }
-    }
-    case "matched":
-      return { tone: "neutral", value: "MATCHED" }
-    case "recovery":
-      return { tone: "neutral", value: "RECOVERY" }
-    default:
-      return null
-  }
-}
-
-// Some exercises are named for a specific machine that only accepts plates up
-// to a certain size. Keyed by normalized exercise name → the heaviest plate
-// (lb) that machine's pegs will take. Plates above the cap are excluded from
-// the plate-math suggestion for that exercise.
-const MAX_PLATE_BY_EXERCISE: Record<string, number> = {
-  "arsenal reloaded incline fly": 25,
-}
-
-function getMaxPlateForExercise(name: string): number | null {
-  return MAX_PLATE_BY_EXERCISE[normalizeExerciseName(name)] ?? null
-}
-
-function calculatePlates(
-  weight: number,
-  startingWeight: number,
-  mode: "per-side" | "total",
-  maxPlate: number | null = null,
-): { plate: number; count: number }[] {
-  const adjusted = Math.max(0, weight - startingWeight)
-  const plateWeight = mode === "per-side" ? adjusted / 2 : adjusted
-
-  if (plateWeight <= 0) return []
-
-  const availablePlates = [45, 35, 25, 10, 5, 2.5].filter(
-    (plate) => maxPlate === null || plate <= maxPlate,
-  )
-  const plates: { plate: number; count: number }[] = []
-  let remaining = plateWeight
-
-  for (const plate of availablePlates) {
-    const count = Math.floor(remaining / plate)
-    if (count > 0) {
-      plates.push({ plate, count })
-      remaining -= plate * count
-    }
-  }
-
-  return plates
-}
-
-function getSetComparison(
-  set: Exercise["sets"][number],
-  last: { weight: number; reps: number } | null,
-  maxHistoricalVolume: number,
-) {
-  if (!last) return null
-  if (typeof set.weight !== "number" || typeof set.reps !== "number") {
-    return { status: "no-history", message: `Last: ${last.weight} × ${last.reps}` }
-  }
-
-  const volume = set.weight * set.reps
-  if (volume > maxHistoricalVolume) {
-    return { status: "pr", message: "NEW PR!" }
-  }
-
-  if (set.weight > last.weight || (set.weight === last.weight && set.reps > last.reps)) {
-    const weightDelta = set.weight - last.weight
-    const repsDelta = set.reps - last.reps
-    const delta =
-      weightDelta > 0
-        ? `${weightDelta} lb${weightDelta === 1 ? "" : "s"}`
-        : `${repsDelta} rep${repsDelta === 1 ? "" : "s"}`
-    return { status: "progressed", message: `+${delta}` }
-  }
-
-  if (set.weight === last.weight && set.reps === last.reps) {
-    return { status: "matched", message: "Matched last time" }
-  }
-
-  // Lighter but more total weight moved than last time's set: still a win.
-  const volumeDelta = volume - last.weight * last.reps
-  if (volumeDelta > 1e-9) {
-    return { status: "volume", message: `+${Math.round(volumeDelta)} lb volume` }
-  }
-
-  return { status: "recovery", message: "Recovery set" }
-}
-
-// "SOWA NOV 6 · 60 × 10": the other gym's last session, shown only while this
-// gym has no history for the exercise. Reference text, never a prefill.
-function otherGymReferenceText(reference: OtherGymReference): string {
-  const date = formatWorkoutDate(reference.date, { month: "short", day: "numeric" }, "")
-  const where = GYM_LABELS[reference.gym].name.toUpperCase()
-  return `${where}${date ? ` ${date.toUpperCase()}` : ""} · ${reference.weight} × ${reference.reps}`
-}
-
-function OtherGymReferenceLine({ reference, compact }: { reference: OtherGymReference; compact?: boolean }) {
-  return (
-    <div
-      data-testid="other-gym-reference"
-      style={{
-        fontFamily: "var(--font-label)",
-        fontSize: compact ? "8.5px" : "9px",
-        fontWeight: 500,
-        letterSpacing: "0.14em",
-        color: "var(--ink-50)",
-        marginTop: compact ? "4px" : "6px",
-      }}
-    >
-      FIRST TIME HERE · {otherGymReferenceText(reference)}
-    </div>
-  )
 }
 
 function getExerciseLabel(name: string): string {
@@ -435,1021 +218,6 @@ function applyProgressiveOverload(
   return { reps: latest.reps, weight: latest.weight, mode: null }
 }
 
-type ExercisePageProps = {
-  exercise: any
-  exerciseIndex: number
-  currentExerciseIndex: number
-  exercisesCount: number
-  isDeload: boolean
-  showPlateCalc: boolean
-  plateDisplayMode: "per-side" | "total"
-  plateStartingWeight: number
-  focusedInput: string | null
-  validationTrigger: number
-  repCapErrors: Record<string, boolean>
-  sessionId: string | undefined
-  userId: string | null
-  maxSetVolumeByExercise: Map<string, number>
-  updateExerciseMachineSetting: (exerciseIndex: number, field: "seat", value: string) => void
-  handleTogglePlateCalc: () => void
-  updateSetDataForExercise: (
-    exerciseIndex: number,
-    setIndex: number,
-    field: "reps" | "weight",
-    value: number | null,
-    also?: Partial<Record<"reps" | "weight", number | null>>,
-  ) => void
-  handleSetFieldFocus: (setId: string, field: "reps" | "weight") => void
-  handleSetFieldBlur: (setId: string, field: "reps" | "weight") => void
-  handleInputAutoSelect: (event: React.FocusEvent<HTMLInputElement>) => void
-  setFocusedInput: (value: string | null) => void
-  setRepCapErrors: (updater: (prev: Record<string, boolean>) => Record<string, boolean>) => void
-  setValidationTrigger: (value: number) => void
-  completeSet: (setIndex: number, options?: { startRest?: boolean; exerciseIndex?: number }) => void
-  rateExercise: (exerciseIndex: number, rating: ExerciseRating) => void
-  endExerciseHere: (exerciseIndex: number) => void
-  restoreTrimmedSets: (exerciseIndex: number) => void
-  addSet: (exerciseIndex: number) => void
-  setPlateDisplayMode: (mode: "per-side" | "total") => void
-  setPlateStartingWeight: (value: number) => void
-  onOpenExercise: (name: string) => void
-  coachNotes: CoachNote[]
-  onDismissCoachNote: (noteId: string) => void | Promise<boolean | void>
-  registerWeightRef: (setId: string, node: HTMLInputElement | null) => void
-  registerRepsRef: (setId: string, node: HTMLInputElement | null) => void
-  focusSetField: (setId: string, field: "reps" | "weight") => void
-  isRestDockOpen: boolean
-  restDockHeight: number
-}
-
-// One carousel page (one exercise). Module-level + React.memo so a per-second
-// clock tick (owned by SessionClock) never re-renders these pages, and so that
-// mutating one exercise re-renders only that page (props are passed stable from
-// the parent). Presentation only — all data mutations flow back through the
-// handler props.
-const ExercisePage = memo(function ExercisePage({
-  exercise,
-  exerciseIndex,
-  currentExerciseIndex,
-  exercisesCount,
-  isDeload,
-  showPlateCalc,
-  plateDisplayMode,
-  plateStartingWeight,
-  focusedInput,
-  validationTrigger,
-  repCapErrors,
-  sessionId,
-  userId,
-  maxSetVolumeByExercise,
-  updateExerciseMachineSetting,
-  handleTogglePlateCalc,
-  updateSetDataForExercise,
-  handleSetFieldFocus,
-  handleSetFieldBlur,
-  handleInputAutoSelect,
-  setFocusedInput,
-  setRepCapErrors,
-  setValidationTrigger,
-  completeSet,
-  rateExercise,
-  endExerciseHere,
-  restoreTrimmedSets,
-  addSet,
-  setPlateDisplayMode,
-  setPlateStartingWeight,
-  onOpenExercise,
-  coachNotes,
-  onDismissCoachNote,
-  registerWeightRef,
-  registerRepsRef,
-  focusSetField,
-  isRestDockOpen,
-  restDockHeight,
-}: ExercisePageProps) {
-  // Read once per exercise name: history does not change mid-session in a way
-  // that matters here (this session's own sets are not in history yet).
-  const otherGymRef = useMemo(() => otherGymReference(exercise.name), [exercise.name])
-  // The equipment in effect (kept current by the equipment chip) and its
-  // weight step. The version bumps when the user picks a step so it re-reads.
-  const [equipment, setEquipment] = useState<EquipmentRecord | null>(() => getCachedEquipment(exercise.name))
-  const [weightStepVersion, setWeightStepVersion] = useState(0)
-  const weightStep = useMemo(
-    () => getWeightStepForExercise(exercise.name),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [exercise.name, weightStepVersion, equipment?.id],
-  )
-  // A pin-selected stack has no plates to count: no Plates chip or panel.
-  const isWeightStack = usesWeightStack(equipment)
-  const exerciseCurrentSetIndex = exercise.sets.findIndex((set: any) => !set.completed)
-  const activeSetIndex = exerciseCurrentSetIndex === -1 ? 0 : exerciseCurrentSetIndex
-  const isExerciseComplete =
-    exercise.sets.length > 0 &&
-    exercise.sets.every((set: any) => set.completed && !isSetIncomplete(set))
-  const isCompactSets = exercise.sets.length >= 4
-  const canEditExercise = exerciseIndex === currentExerciseIndex || exerciseIndex < currentExerciseIndex
-  const completedCount = exercise.sets.filter((set: any) => set.completed).length
-  const hasIncompleteSets = exercise.sets.some((set: any) => !set.completed)
-  const trimmedCount = Array.isArray(exercise.trimmedSets) ? exercise.trimmedSets.length : 0
-
-  return (
-    <div
-      style={{
-        scrollSnapAlign: "start",
-        width: "100%",
-        flexShrink: 0,
-        paddingBottom: "120px",
-        // Each page scrolls its own set column; the pager only scrolls across.
-        // overflow-x must be pinned: overflow-y alone computes overflow-x to
-        // auto, and a page that can scroll sideways (by even a pixel) captures
-        // the horizontal swipe meant for the pager.
-        height: "100%",
-        overflowY: "auto",
-        overflowX: "hidden",
-        overscrollBehaviorY: "contain",
-        WebkitOverflowScrolling: "touch",
-      }}
-      data-testid="exercise-page"
-    >
-      <div style={{ marginBottom: isCompactSets ? "10px" : "18px" }}>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <div
-            style={{
-              fontFamily: "var(--font-label)",
-              fontSize: "9px",
-              fontWeight: 600,
-              letterSpacing: "0.2em",
-              color: "var(--ink-50)",
-            }}
-          >
-            EXERCISE {exerciseIndex + 1} OF {exercisesCount}
-          </div>
-          <div className="flex items-center gap-2">
-            {exerciseIndex === currentExerciseIndex && (
-              <EquipmentChip exerciseName={exercise.name} onActiveChange={setEquipment} />
-            )}
-            {exerciseIndex === currentExerciseIndex && (
-              <WeightStepChip
-                exerciseName={exercise.name}
-                weightStep={weightStep}
-                onChange={(step) => {
-                  saveWeightStep(exercise.name, step)
-                  setWeightStepVersion((version) => version + 1)
-                }}
-              />
-            )}
-            {exerciseIndex === currentExerciseIndex && isMachineExercise(exercise.name) && (
-              <input
-                type="number"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={exercise.machineSettings?.seat ?? ""}
-                onChange={(e) => void updateExerciseMachineSetting(exerciseIndex, "seat", e.target.value)}
-                placeholder="Seat"
-                aria-label="Seat setting"
-                className="ios-chip transition-colors duration-150"
-                style={{
-                  padding: "5px 10px",
-                  fontSize: "13px",
-                  width: "62px",
-                  textAlign: "center",
-                }}
-              />
-            )}
-            {/* Plates is a chip, not a bordered label button — it toggles a
-                panel, which is exactly what an iOS filter chip does. */}
-            {!isWeightStack && (
-              <button
-                onClick={() => {
-                  if (exerciseIndex !== currentExerciseIndex) return
-                  handleTogglePlateCalc()
-                }}
-                className="tap-target ios-chip transition-colors duration-150"
-                data-open={showPlateCalc}
-                aria-pressed={showPlateCalc}
-                style={{ padding: "5px 10px", fontSize: "13px" }}
-                type="button"
-                data-testid="plates-chip"
-              >
-                Plates
-              </button>
-            )}
-          </div>
-        </div>
-
-        {isDeload && (
-          <div
-            style={{
-              display: "inline-block",
-              marginBottom: "8px",
-              background: "var(--ink-02)",
-              border: "1px solid var(--ink-08)",
-              borderRadius: "var(--radius-flat)",
-              padding: "3px 9px",
-            }}
-          >
-            <span
-              style={{
-                fontFamily: "var(--font-label)",
-                fontSize: "8px",
-                fontWeight: 600,
-                letterSpacing: "0.16em",
-                color: "var(--ink-50)",
-                textTransform: "uppercase",
-              }}
-            >
-              Deload Week
-            </span>
-          </div>
-        )}
-
-        <h1
-          style={{
-            fontSize: "27px",
-            fontWeight: 500,
-            letterSpacing: "-0.015em",
-            lineHeight: "1.12",
-            color: "var(--ink-95)",
-            cursor: "pointer",
-          }}
-          onClick={() => onOpenExercise(exercise.name)}
-        >
-          {getExerciseLabel(exercise.name)}
-        </h1>
-
-        <div
-          style={{
-            fontFamily: "var(--font-label)",
-            fontSize: "9px",
-            fontWeight: 500,
-            letterSpacing: "0.14em",
-            color: "var(--ink-50)",
-            marginTop: "8px",
-          }}
-        >
-          {exercise.sets.length} {plural(exercise.sets.length, "SET", "SETS")}
-          {exercise.targetReps ? ` · TARGET ${exercise.targetReps} ${plural(Number(exercise.targetReps), "REP", "REPS")}` : ""}
-          {!isExerciseComplete && exercise.sets.length > 0 && (
-            <>
-              {" · "}
-              <span style={{ color: "var(--ink-50)", fontWeight: 600 }}>
-                NOW SET {activeSetIndex + 1}
-              </span>
-            </>
-          )}
-        </div>
-        {otherGymRef && <OtherGymReferenceLine reference={otherGymRef} />}
-      </div>
-
-      {/* Coach notes for this exercise — the one inserted slot in the Cover
-          Flow page. Above the set list, below the title block, so it is read
-          before the first set is logged and nothing else moves. */}
-      <CoachNoteList
-        notes={coachNotes}
-        onDismiss={onDismissCoachNote}
-        style={{ marginBottom: isCompactSets ? "12px" : "18px" }}
-      />
-
-      <div className="flex flex-col" style={{ gap: isCompactSets ? "14px" : "24px" }}>
-        {exercise.sets.map((set: any, setIndex: number) => {
-          const setKey = set.id ?? `${exercise.id}-${setIndex}`
-          const isActiveExercise = exerciseIndex === currentExerciseIndex
-          const isCurrentSet = isActiveExercise && setIndex === activeSetIndex
-          const repCapError = repCapErrors[setKey] || set.validationFlags?.includes("reps_hard_invalid")
-          const missingWeight = isMissingWeight(set.weight)
-          const missingReps = isMissingReps(set.reps)
-          const showMissing = Boolean(validationTrigger) && isCurrentSet && (missingWeight || missingReps)
-          const focusedWeight = focusedInput === `${setKey}-weight`
-          const focusedReps = focusedInput === `${setKey}-reps`
-          const lastSet = getMostRecentCompletedSetPerformance(exercise.name, setIndex, sessionId)
-          const comparison = getSetComparison(
-            set,
-            lastSet,
-            maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0
-          )
-          const chip =
-            isActiveExercise && typeof set.weight === "number" && typeof set.reps === "number"
-              ? setComparisonToChip(comparison, set, lastSet)
-              : null
-          // Going lighter than last time: how many reps still out-lift it.
-          const canGoLighter = isCurrentSet && !set.completed && Boolean(lastSet)
-          const lighterTarget = canGoLighter
-            ? lighterSetTarget(
-                set.weight,
-                lastSet,
-                maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0,
-                LIGHTER_SET_REP_CAP,
-              )
-            : null
-          const lighterPlan =
-            canGoLighter && lastSet ? dropWeightPlan(set.weight, lastSet, LIGHTER_SET_REP_CAP, weightStep.step) : null
-          const showLighterTarget =
-            lighterTarget !== null &&
-            !(typeof set.reps === "number" && set.reps >= lighterTarget.repsToBeatLast)
-          const plates =
-            typeof set.weight === "number"
-              ? calculatePlates(
-                  set.weight,
-                  plateStartingWeight,
-                  plateDisplayMode,
-                  getMaxPlateForExercise(exercise.name),
-                )
-              : []
-          const isPlateSetActive =
-            exerciseIndex === currentExerciseIndex &&
-            !set.completed &&
-            plates.length > 0 &&
-            (isCurrentSet || focusedWeight || focusedReps)
-
-          // Fixed geometry — density varies per exercise (set count), never per
-          // set state. The 58pt / 33pt pairing is the handoff's full-density
-          // target; crowded exercises step down rather than overflow.
-          const inputHeight = isCompactSets ? "50px" : "58px"
-          const inputFontSize = isCompactSets ? "27px" : "33px"
-          const valueColor = set.completed
-            ? "var(--ink-40)"
-            : isCurrentSet
-              ? "var(--ink-95)"
-              : "var(--ink-50)"
-          const weightBorder =
-            showMissing && missingWeight
-              ? "var(--ink-40)"
-              : focusedWeight
-                ? "var(--ink-20)"
-                : isCurrentSet
-                  ? "var(--ink-12)"
-                  : "transparent"
-          const repsBorder =
-            repCapError || (showMissing && missingReps)
-              ? "var(--ink-40)"
-              : focusedReps
-                ? "var(--ink-20)"
-                : isCurrentSet
-                  ? "var(--ink-12)"
-                  : "transparent"
-          const weightBg = focusedWeight ? "var(--ink-06)" : isCurrentSet ? "var(--ink-04)" : "var(--ink-02)"
-          const repsBg = focusedReps ? "var(--ink-06)" : isCurrentSet ? "var(--ink-04)" : "var(--ink-02)"
-
-          return (
-            <div
-              key={setKey}
-              style={{
-                paddingLeft: "14px",
-                borderLeft: `2px solid ${isCurrentSet ? "rgba(255, 255, 255, 0.8)" : "var(--ink-06)"}`,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: isCompactSets ? "6px" : "10px",
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: "var(--font-label)",
-                    fontSize: "8.5px",
-                    fontWeight: 600,
-                    letterSpacing: "0.18em",
-                    color: isCurrentSet ? "var(--ink-85)" : "var(--ink-50)",
-                  }}
-                >
-                  SET {String(setIndex + 1).padStart(2, "0")}
-                </span>
-                {isCurrentSet && (
-                  <span
-                    style={{
-                      fontFamily: "var(--font-label)",
-                      fontSize: "8px",
-                      fontWeight: 600,
-                      letterSpacing: "0.18em",
-                      color: "var(--ink-50)",
-                    }}
-                  >
-                    NOW
-                  </span>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr 44px",
-                  gap: "12px",
-                  alignItems: "stretch",
-                }}
-              >
-                <input
-                  type="number"
-                  ref={(node) => {
-                    if (set.id) registerWeightRef(set.id, node)
-                  }}
-                  value={set.weight ?? ""}
-                  onChange={(e) => {
-                    if (!canEditExercise) return
-                    const raw = e.target.value
-                    if (!raw.trim()) {
-                      void updateSetDataForExercise(exerciseIndex, setIndex, "weight", null)
-                      return
-                    }
-                    const parsed = parseNumber(raw)
-                    if (parsed === null || parsed < 0) return
-                    void updateSetDataForExercise(exerciseIndex, setIndex, "weight", parsed)
-                  }}
-                  onFocus={(e) => {
-                    if (set.id) handleSetFieldFocus(set.id, "weight")
-                    handleInputAutoSelect(e)
-                    setFocusedInput(`${setKey}-weight`)
-                  }}
-                  onBlur={() => {
-                    if (set.id) handleSetFieldBlur(set.id, "weight")
-                    setFocusedInput(null)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return
-                    e.preventDefault()
-                    if (set.id) focusSetField(set.id, "reps")
-                  }}
-                  inputMode="decimal"
-                  enterKeyHint="next"
-                  placeholder="—"
-                  className="transition-colors duration-150"
-                  disabled={!canEditExercise}
-                  style={{
-                    width: "100%",
-                    background: weightBg,
-                    border: `1px solid ${weightBorder}`,
-                    borderRadius: "var(--radius-xs)",
-                    height: inputHeight,
-                    padding: "0 8px",
-                    fontSize: inputFontSize,
-                    fontWeight: 600,
-                    letterSpacing: "-0.02em",
-                    color: valueColor,
-                    fontVariantNumeric: "tabular-nums",
-                    outline: "none",
-                    textAlign: "center",
-                  }}
-                />
-
-                <input
-                  type="number"
-                  ref={(node) => {
-                    if (set.id) registerRepsRef(set.id, node)
-                  }}
-                  value={set.reps ?? ""}
-                  onChange={(e) => {
-                    if (!canEditExercise) return
-                    const raw = e.target.value
-                    if (!raw.trim()) {
-                      setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
-                      void updateSetDataForExercise(exerciseIndex, setIndex, "reps", null)
-                      return
-                    }
-                    const parsed = parseNumber(raw)
-                    if (parsed === null) return
-                    if (parsed > REP_MAX) {
-                      setRepCapErrors((prev) => ({ ...prev, [setKey]: true }))
-                      return
-                    }
-                    setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
-                    const clamped = Math.max(REP_MIN, parsed)
-                    void updateSetDataForExercise(exerciseIndex, setIndex, "reps", clamped)
-                  }}
-                  onFocus={(e) => {
-                    if (set.id) handleSetFieldFocus(set.id, "reps")
-                    handleInputAutoSelect(e)
-                    setFocusedInput(`${setKey}-reps`)
-                  }}
-                  onBlur={() => {
-                    if (set.id) handleSetFieldBlur(set.id, "reps")
-                    setFocusedInput(null)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return
-                    e.preventDefault()
-                    e.currentTarget.blur()
-                    if (!canEditExercise || set.completed) return
-                    if (isSetIncomplete(set) || repCapError) {
-                      setValidationTrigger(Date.now())
-                      return
-                    }
-                    void completeSet(setIndex, { exerciseIndex, startRest: isCurrentSet })
-                  }}
-                  inputMode="numeric"
-                  enterKeyHint="done"
-                  placeholder="—"
-                  className="transition-colors duration-150"
-                  disabled={!canEditExercise}
-                  style={{
-                    width: "100%",
-                    background: repsBg,
-                    border: `1px solid ${repsBorder}`,
-                    borderRadius: "var(--radius-xs)",
-                    height: inputHeight,
-                    padding: "0 8px",
-                    fontSize: inputFontSize,
-                    fontWeight: 600,
-                    letterSpacing: "-0.02em",
-                    color: valueColor,
-                    fontVariantNumeric: "tabular-nums",
-                    outline: "none",
-                    textAlign: "center",
-                  }}
-                />
-
-                <button
-                  onClick={() => {
-                    if (!canEditExercise) return
-                    if (!set.completed && (isSetIncomplete(set) || repCapError)) {
-                      setValidationTrigger(Date.now())
-                      return
-                    }
-                    void completeSet(setIndex, { exerciseIndex, startRest: isCurrentSet })
-                  }}
-                  disabled={!canEditExercise || (!set.completed && (isSetIncomplete(set) || repCapError))}
-                  className="tap-target flex items-center justify-center transition-colors duration-150"
-                  style={{
-                    justifySelf: "center",
-                    alignSelf: "center",
-                    // A 28pt circle that fills white when the set is banked —
-                    // the iOS completion mark, not a square checkbox.
-                    width: "28px",
-                    height: "28px",
-                    borderRadius: "999px",
-                    background: set.completed ? "#fff" : "transparent",
-                    border: set.completed ? "none" : "1.5px solid var(--ink-30)",
-                    opacity: !canEditExercise || (!set.completed && (isSetIncomplete(set) || repCapError)) ? 0.35 : 1,
-                  }}
-                  type="button"
-                  aria-label={set.completed ? "Mark Set Incomplete" : "Complete Set"}
-                >
-                  {set.completed ? <Check size={16} strokeWidth={2.6} style={{ color: "#000" }} /> : null}
-                </button>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 44px", gap: "12px", marginTop: "5px" }}>
-                <div
-                  className="text-center transition-colors duration-150"
-                  style={{
-                    fontFamily: "var(--font-label)",
-                    fontSize: "8px",
-                    fontWeight: 600,
-                    letterSpacing: "0.14em",
-                    color: focusedWeight ? "var(--ink-85)" : "var(--ink-50)",
-                  }}
-                >
-                  LB
-                </div>
-                <div
-                  className="text-center transition-colors duration-150"
-                  style={{
-                    fontFamily: "var(--font-label)",
-                    fontSize: "8px",
-                    fontWeight: 600,
-                    letterSpacing: "0.14em",
-                    color: focusedReps ? "var(--ink-85)" : "var(--ink-50)",
-                  }}
-                >
-                  REPS
-                </div>
-                <div />
-              </div>
-
-              <div
-                style={{
-                  minHeight: "18px",
-                  marginTop: isCompactSets ? "6px" : "10px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                }}
-              >
-                {repCapError || showMissing ? (
-                  <div className="flex items-center gap-1.5">
-                    <AlertCircle size={10} strokeWidth={2} style={{ color: "var(--ink-50)" }} />
-                    <span
-                      style={{
-                        fontFamily: "var(--font-label)",
-                        fontSize: "9px",
-                        fontWeight: 500,
-                        color: "var(--ink-50)",
-                      }}
-                    >
-                      {repCapError
-                        ? `Reps cannot exceed ${REP_MAX}`
-                        : missingWeight
-                          ? "Enter weight"
-                          : "Enter reps"}
-                    </span>
-                  </div>
-                ) : isActiveExercise && lastSet ? (
-                  <>
-                    <span
-                      style={{
-                        fontFamily: "var(--font-label)",
-                        fontSize: "8.5px",
-                        fontWeight: 500,
-                        letterSpacing: "0.1em",
-                        color: "var(--ink-50)",
-                      }}
-                    >
-                      LAST {lastSet.weight} × {lastSet.reps}
-                    </span>
-                    {showLighterTarget && lighterTarget ? (
-                      <button
-                        type="button"
-                        data-testid="lighter-target"
-                        onClick={() => {
-                          haptic("tap")
-                          setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
-                          void updateSetDataForExercise(exerciseIndex, setIndex, "reps", lighterTarget.repsToBeatLast)
-                        }}
-                        aria-label={`Set reps to ${lighterTarget.repsToBeatLast}, enough to beat last time's volume`}
-                        style={{
-                          ...lighterChipStyle,
-                          color: "var(--ink-85)",
-                        }}
-                      >
-                        {lighterTarget.repsToBeatLast} {plural(lighterTarget.repsToBeatLast, "REP", "REPS")} BEATS LAST
-                        {lighterTarget.repsForPr ? ` · ${lighterTarget.repsForPr} PR` : ""}
-                      </button>
-                    ) : (
-                      chip && <DeltaChip size="sm" tone={chip.tone} arrow={chip.arrow} value={chip.value} />
-                    )}
-                    {lighterPlan ? (
-                      <button
-                        type="button"
-                        data-testid="go-lighter"
-                        onClick={() => {
-                          haptic("tap")
-                          setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
-                          void updateSetDataForExercise(exerciseIndex, setIndex, "weight", lighterPlan.weight, {
-                            reps: lighterPlan.reps,
-                          })
-                        }}
-                        aria-label={`Go lighter: ${lighterPlan.weight} lb for ${lighterPlan.reps} reps still beats last time's volume`}
-                        style={{ ...lighterChipStyle, marginLeft: "auto", color: "var(--ink-50)" }}
-                      >
-                        GO LIGHTER · {lighterPlan.weight}
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
-
-              {showPlateCalc && isPlateSetActive && !isWeightStack && (
-                <div style={{ marginTop: isCompactSets ? "8px" : "12px" }}>
-                  <div className={`flex items-center gap-2 ${isCompactSets ? "mb-2" : "mb-3"}`}>
-                    <button
-                      className="ios-chip transition-colors duration-150"
-                      style={{ padding: "5px 10px", fontSize: "13px" }}
-                      onClick={() => {
-                        const nextMode = plateDisplayMode === "per-side" ? "total" : "per-side"
-                        setPlateDisplayMode(nextMode)
-                        if (exercise.name) {
-                          localStorage.setItem(`plate_mode_${exercise.name}`, nextMode)
-                          if (userId) {
-                            void saveExerciseSettings(userId, exercise.name, { plateDisplayMode: nextMode })
-                          }
-                        }
-                      }}
-                      type="button"
-                    >
-                      {plateDisplayMode === "per-side" ? "Per side" : "Total"}
-                      <ChevronDown size={14} strokeWidth={2} />
-                    </button>
-                    <span
-                      style={{
-                        fontFamily: "var(--font-label)",
-                        fontSize: "8px",
-                        fontWeight: 600,
-                        letterSpacing: "0.1em",
-                        color: "var(--ink-50)",
-                      }}
-                    >
-                      BAR
-                    </span>
-                    <input
-                      type="number"
-                      value={plateStartingWeight || ""}
-                      onChange={(e) => {
-                        const value = Number(e.target.value)
-                        const nextValue = Number.isNaN(value) ? 0 : Math.max(0, value)
-                        setPlateStartingWeight(nextValue)
-                        if (exercise.name) {
-                          localStorage.setItem(`plate_start_${exercise.name}`, String(nextValue))
-                          if (userId) {
-                            void saveExerciseSettings(userId, exercise.name, { barWeight: nextValue })
-                          }
-                        }
-                      }}
-                      onFocus={handleInputAutoSelect}
-                      aria-label="Bar weight"
-                      className="transition-colors duration-150"
-                      style={{
-                        width: "76px",
-                        height: "40px",
-                        background: "var(--ink-06)",
-                        border: "none",
-                        borderRadius: "var(--radius-xs)",
-                        padding: "0 8px",
-                        fontSize: "17px",
-                        color: "#fff",
-                        fontVariantNumeric: "tabular-nums",
-                        fontWeight: 600,
-                        textAlign: "center",
-                        outline: "none",
-                      }}
-                    />
-                  </div>
-
-                  <div className={`flex items-center gap-1.5 ${isCompactSets ? "mb-2" : "mb-3"}`}>
-                    {plates.map((plate, plateIndex) => (
-                      <div key={plateIndex} className="flex items-center gap-1">
-                        {Array.from({ length: plate.count }).map((_, countIndex) => {
-                          // The plate stack is one of the few places in the app
-                          // that earns colour: the hue is the plate's identity in
-                          // the gym, so it reads at a glance mid-set. Competition
-                          // coding for the big three (45 blue, 35 yellow, 25
-                          // green); the small change plates stay neutral so they
-                          // never compete with them.
-                          const getPlateColor = () => {
-                            if (plate.plate === 45) return "#2F6FE4"
-                            if (plate.plate === 35) return "#E8B92B"
-                            if (plate.plate === 25) return "#28A76A"
-                            if (plate.plate === 10) return "#E8E8E8"
-                            if (plate.plate === 5) return "#9A9A9A"
-                            return "#6A6A6A"
-                          }
-
-                          const getPlateHeight = () => {
-                            if (plate.plate === 45) return 40
-                            if (plate.plate === 35) return 34
-                            if (plate.plate === 25) return 28
-                            if (plate.plate === 10) return 20
-                            if (plate.plate === 5) return 16
-                            return 12
-                          }
-
-                          return (
-                            <div
-                              key={countIndex}
-                              style={{
-                                width: "7px",
-                                height: `${getPlateHeight()}px`,
-                                background: getPlateColor(),
-                                borderRadius: "var(--radius-flat)",
-                              }}
-                            />
-                          )
-                        })}
-                      </div>
-                    ))}
-                    <div
-                      style={{
-                        width: "40px",
-                        height: "5px",
-                        background: "rgba(160, 160, 160, 0.4)",
-                        border: "1px solid var(--ink-12)",
-                        borderRadius: "var(--radius-flat)",
-                        marginLeft: "4px",
-                      }}
-                    />
-                  </div>
-
-                  <div
-                    className="flex items-baseline flex-wrap"
-                    style={{
-                      gap: "6px",
-                      fontFamily: "var(--font-label)",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: "var(--font-display)",
-                        fontSize: "19px",
-                        lineHeight: 1,
-                        color: "#fff",
-                      }}
-                    >
-                      {plates.map((plate, plateIndex) => (
-                        <span key={plateIndex}>
-                          {plateIndex > 0 && " + "}
-                          {plate.count > 1 ? `${plate.count}×` : ""}{plate.plate}
-                        </span>
-                      ))}
-                    </span>
-                    <span style={{ fontSize: "13px", fontWeight: 400, color: "var(--ink-50)" }}>
-                      {plateDisplayMode === "per-side" ? "per side" : "total"}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-
-      <AnimatePresence>
-        {exerciseIndex === currentExerciseIndex && exercise.completed && !exercise.rating && (
-          <motion.div
-            key="exercise-rating"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-            style={
-              isRestDockOpen
-                ? {
-                    position: "fixed",
-                    left: "calc(16px + env(safe-area-inset-left, 0px))",
-                    right: "calc(16px + env(safe-area-inset-right, 0px))",
-                    bottom: `calc(20px + env(safe-area-inset-bottom) + ${restDockHeight}px + 12px)`,
-                    zIndex: 71,
-                  }
-                : { marginTop: "24px" }
-            }
-          >
-            <div
-              className="text-center"
-              style={{ fontFamily: "var(--font-label)", fontSize: "9px", fontWeight: 600, letterSpacing: "0.2em", color: "var(--ink-50)", marginBottom: "12px" }}
-            >
-              HOW DID THIS FEEL?
-            </div>
-            <div className="flex items-center justify-center gap-4">
-              <button
-                onClick={() => void rateExercise(exerciseIndex, "thumbs_down")}
-                type="button"
-                className="transition-colors duration-150"
-                style={{
-                  background: "var(--ink-02)",
-                  border: "1px solid var(--ink-08)",
-                  borderRadius: "var(--radius-flat)",
-                  padding: "10px 20px",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-              >
-                <ThumbsDown size={14} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-                <span style={{ fontFamily: "var(--font-label)", fontSize: "9px", fontWeight: 600, letterSpacing: "0.12em", color: "var(--ink-70)" }}>
-                  ROUGH
-                </span>
-              </button>
-              <button
-                onClick={() => void rateExercise(exerciseIndex, "thumbs_up")}
-                type="button"
-                className="transition-colors duration-150"
-                style={{
-                  background: "var(--ink-02)",
-                  border: "1px solid var(--ink-08)",
-                  borderRadius: "var(--radius-flat)",
-                  padding: "10px 20px",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-              >
-                <ThumbsUp size={14} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-                <span style={{ fontFamily: "var(--font-label)", fontSize: "9px", fontWeight: 600, letterSpacing: "0.12em", color: "var(--ink-70)" }}>
-                  GOOD
-                </span>
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {exerciseIndex === currentExerciseIndex && exercise.completed && exercise.rating && (
-          <motion.div
-            key="exercise-rating-confirmed"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
-            style={
-              isRestDockOpen
-                ? {
-                    position: "fixed",
-                    left: "calc(16px + env(safe-area-inset-left, 0px))",
-                    right: "calc(16px + env(safe-area-inset-right, 0px))",
-                    bottom: `calc(20px + env(safe-area-inset-bottom) + ${restDockHeight}px + 12px)`,
-                    zIndex: 71,
-                  }
-                : { marginTop: "24px" }
-            }
-          >
-            <div className="flex items-center justify-center gap-2">
-              {exercise.rating === "thumbs_up" ? (
-                <ThumbsUp size={12} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-              ) : (
-                <ThumbsDown size={12} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-              )}
-              <span
-                style={{ fontFamily: "var(--font-label)", fontSize: "8px", fontWeight: 600, letterSpacing: "0.16em", color: "var(--ink-50)" }}
-              >
-                {exercise.rating === "thumbs_up" ? "FELT GOOD" : "FELT ROUGH"}
-              </span>
-              <button
-                onClick={() => void rateExercise(exerciseIndex, exercise.rating!)}
-                type="button"
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: "2px 4px",
-                  cursor: "pointer",
-                  fontFamily: "var(--font-label)",
-                  fontSize: "8px",
-                  fontWeight: 600,
-                  letterSpacing: "0.16em",
-                  color: "var(--ink-20)",
-                }}
-              >
-                UNDO
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* The honest exits. Finish stays gated on every remaining set being
-          logged, so the record never carries a set that did not happen; these
-          are how a set list is made to match what did. END HERE drops the
-          unlogged tail (SKIP EXERCISE when nothing was logged), UNDO brings it
-          back, + SET appends one more prefilled from the last row. */}
-      {exerciseIndex === currentExerciseIndex && canEditExercise && (
-        <div
-          className="flex items-center justify-between flex-wrap"
-          style={{ marginTop: "22px", gap: "10px" }}
-          data-testid="set-list-actions"
-        >
-          {trimmedCount > 0 ? (
-            <div className="flex items-center" style={{ gap: "10px" }}>
-              <span
-                style={{
-                  fontFamily: "var(--font-label)",
-                  fontSize: "9px",
-                  fontWeight: 600,
-                  letterSpacing: "0.16em",
-                  color: "var(--ink-50)",
-                }}
-              >
-                {completedCount > 0 ? `ENDED AFTER SET ${completedCount}` : "SKIPPED"}
-                {" · "}
-                {trimmedCount} {plural(trimmedCount, "SET", "SETS")} DROPPED
-              </span>
-              <QuietAction label="UNDO" onClick={() => restoreTrimmedSets(exerciseIndex)} />
-            </div>
-          ) : (
-            <>
-              <QuietAction label="+ SET" onClick={() => addSet(exerciseIndex)} />
-              {hasIncompleteSets && (
-                <QuietAction
-                  label={completedCount > 0 ? "END HERE" : "SKIP EXERCISE"}
-                  onClick={() => endExerciseHere(exerciseIndex)}
-                />
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  )
-})
-
-// A quiet §4.6 control at a full 44pt height — the same chrome as the rating
-// buttons, sized so a thumb finds it without looking.
-function QuietAction({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="transition-colors duration-150"
-      style={{
-        minHeight: "44px",
-        background: "var(--ink-02)",
-        border: "1px solid var(--ink-08)",
-        borderRadius: "var(--radius-flat)",
-        padding: "0 16px",
-        fontFamily: "var(--font-label)",
-        fontSize: "9px",
-        fontWeight: 600,
-        letterSpacing: "0.12em",
-        color: "var(--ink-70)",
-        cursor: "pointer",
-        touchAction: "manipulation",
-      }}
-    >
-      {label}
-    </button>
-  )
-}
-
 export default function WorkoutSessionComponent({
   routine,
   isDeload = false,
@@ -1508,7 +276,6 @@ export default function WorkoutSessionComponent({
   const [isHydrated, setIsHydrated] = useState(false)
   const [isFinishing, setIsFinishing] = useState(false)
   const [restState, setRestState] = useState<WorkoutSession["restTimer"]>(undefined)
-  const [restExtensionTrend, setRestExtensionTrend] = useState<RestExtensionTrend | null>(null)
   const [validationTrigger, setValidationTrigger] = useState(0)
   const [focusedInput, setFocusedInput] = useState<string | null>(null)
   const [uiNow, setUiNow] = useState(() => Date.now())
@@ -1527,11 +294,6 @@ export default function WorkoutSessionComponent({
   const [, setPendingRemoteUpdates] = useState<Record<string, boolean>>({})
   const [progressiveAutofillEnabled, setProgressiveAutofillEnabled] = useState(true)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
-  // Measured height of the fixed rest dock, so the feeling-rating can be lifted
-  // clear of it (the exercise column doesn't scroll, so a fixed offset is the
-  // only way to keep the rating tappable while the dock is up).
-  const restDockRef = useRef<HTMLDivElement>(null)
-  const [restDockHeight, setRestDockHeight] = useState(0)
   const isScrollingProgrammatically = useRef(false)
   const hasInitialScrollRef = useRef(false)
   const scrollRafRef = useRef<number | null>(null)
@@ -1555,14 +317,8 @@ export default function WorkoutSessionComponent({
   // apart from a scroll.
   const pageWidthRef = useRef(0)
   const [repCapErrors, setRepCapErrors] = useState<Record<string, boolean>>({})
-  const [, setRecentlySaved] = useState(false)
-  const recentlySavedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const weightInputRefs = useRef<Map<string, HTMLInputElement | null>>(new Map())
   const repsInputRefs = useRef<Map<string, HTMLInputElement | null>>(new Map())
-  // True only when an index change came from explicit intent (set completion or
-  // a rail/dot tap) — the keyboard auto-focus effect requires it, so swiping
-  // never pops the keyboard.
-  const focusIntentRef = useRef(false)
   const restNotificationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const restNotificationEndsAtRef = useRef<number | null>(null)
   // Set while the running rest is the gap between two exercises and its length
@@ -1585,7 +341,23 @@ export default function WorkoutSessionComponent({
   const exercisesRef = useRef<any[]>([])
   const [uiExerciseIndex, setUiExerciseIndex] = useState(0)
   const [isReorderOpen, setIsReorderOpen] = useState(false)
-  const [isLandscapeMobile, setIsLandscapeMobile] = useState(false)
+  const [isOptionsOpen, setIsOptionsOpen] = useState(false)
+  const [layout, setLayout] = useState<ClusterLayout>(() => {
+    if (typeof window === "undefined") return "gauges"
+    const stored = localStorage.getItem(LAYOUT_KEY)
+    return CLUSTER_LAYOUTS.find((option) => option === stored) ?? "gauges"
+  })
+  // Which dial the − and + buttons act on.
+  const [selectedField, setSelectedField] = useState<"weight" | "reps">("weight")
+  const [showSoFar, setShowSoFar] = useState(false)
+  // Bumped when an exercise's equipment or weight step changes, so what is
+  // read from storage below is read again.
+  const [machineVersion, setMachineVersion] = useState(0)
+  // Null until measured. Nothing is drawn before that: a gauge placed for a
+  // guessed size would have to be seen moving to its real one.
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null)
+  const restTotalRef = useRef(0)
+  const lastLoggedAtRef = useRef(0)
   const currentExerciseIndexRef = useRef(0)
   const historyRepsCacheRef = useRef<Map<string, number[]>>(new Map())
   const maxSetVolumeByExercise = useMemo(() => {
@@ -1673,12 +445,10 @@ export default function WorkoutSessionComponent({
         scrollSettleTimeoutRef.current = null
       }
       // The app is orientation-locked in software: PortraitLock rotates the
-      // portrait layout to fill a landscape screen, so the session screen never
-      // switches to its landscape layout. This effect still runs on rotation to
+      // portrait layout to fill a landscape screen. This effect runs on rotation to
       // block index writes while the viewport is mid-flip; re-aligning the
       // carousel afterwards belongs to the resize observer below, which reacts
       // to the container actually changing width.
-      setIsLandscapeMobile(false)
       // Long enough to cover the whole flip. The rotation animation and the
       // relayout that follows run well past a couple of frames, and the old
       // 300ms release could expire mid-flip — leaving the tail of the relayout
@@ -2139,17 +909,16 @@ export default function WorkoutSessionComponent({
     currentExerciseIndexRef.current = currentExerciseIndex
     setUiExerciseIndex(currentExerciseIndex)
   }, [currentExerciseIndex])
+  // The pager is on screen. Not the same as isHydrated: React can commit that a
+  // render before the exercises it was set with, and an effect keyed on
+  // isHydrated alone then runs against a null container and never again.
+  const isPagerReady = isHydrated && exercises.length > 0
   const currentExercise = exercises[currentExerciseIndex]
   const firstIncompleteIndex =
     currentExercise?.sets?.findIndex((set: any) => !set.completed) ?? -1
   const currentSetIndex = firstIncompleteIndex === -1 ? 0 : firstIncompleteIndex
   const isResting = Boolean(restState) && typeof restState?.remainingSeconds === "number"
   const canFinishWorkout = exercises.every((exercise) => canExerciseBeFinished(exercise))
-
-  // The dock is the countdown and nothing else: it appears when rest starts and
-  // is gone the moment rest ends, whether that is SKIP or the timer running
-  // out. No count-up, no second tap to dismiss.
-  const showRestDock = isResting
 
   const adjustRest = (deltaSeconds: number) => {
     if (!isResting || !restState) return
@@ -2163,21 +932,8 @@ export default function WorkoutSessionComponent({
     if (transitionRestRef.current) transitionRestRef.current.userDeltaSeconds += next - restRemainingSeconds
     if (deltaSeconds > 0) {
       recordRestExtension(session?.id ?? "unknown")
-      setRestExtensionTrend(getRestExtensionTrend())
     }
   }
-
-  // Keep the measured rest-dock height in sync so the feeling-rating sits just
-  // above it. Measured whenever the dock opens or changes shape, and on resize.
-  useIsomorphicLayoutEffect(() => {
-    if (!showRestDock) return
-    const measure = () => {
-      if (restDockRef.current) setRestDockHeight(restDockRef.current.offsetHeight)
-    }
-    measure()
-    window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
-  }, [showRestDock])
 
   const totalVolume = exercises.reduce((sum: number, exercise: any) => {
     const sets = Array.isArray(exercise?.sets) ? exercise.sets : []
@@ -2189,16 +945,6 @@ export default function WorkoutSessionComponent({
     return sum + volume
   }, 0)
 
-  const totalSetsCompleted = exercises.reduce((sum: number, exercise: any) => {
-    const sets = Array.isArray(exercise?.sets) ? exercise.sets : []
-    return sum + sets.filter((set: any) => set?.completed).length
-  }, 0)
-
-  const totalSets = exercises.reduce((sum: number, exercise: any) => {
-    const count = typeof exercise?.targetSets === "number" ? exercise.targetSets : exercise?.sets?.length ?? 0
-    return sum + count
-  }, 0)
-
   const averageSecondsPerSet = useMemo(() => {
     const history = getWorkoutHistory()
     const sameRoutine = history.filter(
@@ -2206,27 +952,6 @@ export default function WorkoutSessionComponent({
     )
     return computeAverageSecondsPerSet(sameRoutine) ?? computeAverageSecondsPerSet(history)
   }, [routine.name])
-
-  // Render-time elapsed for the (non-ticking) pace label — the live per-second
-  // clock is owned by SessionClock so it never re-renders this tree.
-  const elapsedSeconds = session?.startedAt
-    ? Math.max(0, Math.floor((Date.now() - new Date(session.startedAt).getTime()) / 1000))
-    : 0
-
-  const pacePillLabel = (() => {
-    if (averageSecondsPerSet === null || totalSetsCompleted < 2 || elapsedSeconds <= 0) return null
-    const currentSecondsPerSet = elapsedSeconds / totalSetsCompleted
-    const status = classifyPace(currentSecondsPerSet, averageSecondsPerSet)
-    if (status === "fast") return { text: "FAST PACE", color: "var(--warn-ink)" }
-    if (status === "slow") return { text: "SLOW PACE", color: "var(--warn-ink)" }
-    return { text: "ON PACE", color: "var(--good-ink)" }
-  })()
-
-  const formatSeconds = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins}:${secs.toString().padStart(2, "0")}`
-  }
 
   const fireRestNotification = async () => {
     if (typeof window === "undefined") return
@@ -2359,14 +1084,6 @@ export default function WorkoutSessionComponent({
     scheduleRestNotification(remaining)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isResting, currentExerciseIndex])
-
-  useEffect(() => {
-    if (isResting) {
-      setRestExtensionTrend(getRestExtensionTrend())
-    } else {
-      setRestExtensionTrend(null)
-    }
-  }, [isResting])
 
   useEffect(() => {
     if (!isResting) return
@@ -2515,7 +1232,7 @@ export default function WorkoutSessionComponent({
     }, 400)
 
     return () => window.clearTimeout(timeout)
-  }, [alignCarouselWhenReady, currentExerciseIndex, isLandscapeMobile])
+  }, [alignCarouselWhenReady, currentExerciseIndex, isPagerReady])
 
   // Re-align the carousel whenever the layout moves under it.
   //
@@ -2551,9 +1268,9 @@ export default function WorkoutSessionComponent({
     })
     observer.observe(container)
     return () => observer.disconnect()
-    // The container only mounts post-hydration; without isHydrated the effect
+    // The container only mounts post-hydration; without isPagerReady the effect
     // runs once against a null ref and never attaches.
-  }, [alignCarousel, isHydrated])
+  }, [alignCarousel, isPagerReady])
 
   // Coming back to the app is its own way of losing the carousel's place.
   //
@@ -2564,7 +1281,7 @@ export default function WorkoutSessionComponent({
   // is the "left the app and came back on the wrong exercise" case. Re-align on
   // every return, and hold index writes while the layout settles.
   useEffect(() => {
-    if (!isHydrated) return
+    if (!isPagerReady) return
     let cancel: (() => void) | undefined
     const realign = () => {
       if (document.visibilityState !== "visible") return
@@ -2579,7 +1296,7 @@ export default function WorkoutSessionComponent({
       window.removeEventListener("pageshow", realign)
       cancel?.()
     }
-  }, [alignCarouselWhenReady, holdIndexWrites, isHydrated])
+  }, [alignCarouselWhenReady, holdIndexWrites, isPagerReady])
 
   // Mark scrolling as the user's. Anything that reaches the pager as input is a
   // swipe; everything else that moves it is not.
@@ -2619,7 +1336,7 @@ export default function WorkoutSessionComponent({
       container.removeEventListener("scroll", onPageScroll, { capture: true })
       if (settle) clearTimeout(settle)
     }
-  }, [isHydrated])
+  }, [isPagerReady])
 
   // Commit the exercise index the moment the swipe settles, using the native
   // scrollend event where available. This replaces the fixed settle-debounce
@@ -2662,39 +1379,10 @@ export default function WorkoutSessionComponent({
     }
     container.addEventListener("scrollend", handleScrollEnd)
     return () => container.removeEventListener("scrollend", handleScrollEnd)
-    // isHydrated is a dep because the scroll container only mounts post-hydration;
+    // isPagerReady is a dep because the scroll container only mounts post-hydration;
     // without it the effect runs once against a null ref and never re-attaches.
-  }, [alignCarousel, isLandscapeMobile, isHydrated])
+  }, [alignCarousel, isPagerReady])
 
-
-  useEffect(() => {
-    if (!currentExercise) return
-    if (!focusIntentRef.current) {
-      return
-    }
-    focusIntentRef.current = false
-    if (isResting) return
-    // No incomplete set remains (e.g. the last set was just completed) — there is
-    // nothing to advance to, so don't focus/select a completed field.
-    if (firstIncompleteIndex === -1) return
-    const activeSet = currentExercise.sets[currentSetIndex]
-    if (!activeSet?.id) return
-    const weightNode = weightInputRefs.current.get(activeSet.id)
-    const repsNode = repsInputRefs.current.get(activeSet.id)
-    const shouldFocusReps =
-      typeof activeSet.weight === "number" && activeSet.weight > 0 && (!activeSet.reps || activeSet.reps <= 0)
-    const target = shouldFocusReps ? repsNode : weightNode
-    if (!target) return
-    const timeout = window.setTimeout(() => {
-      try {
-        target.focus()
-        target.select()
-      } catch {
-        // ignore focus errors
-      }
-    }, 0)
-    return () => window.clearTimeout(timeout)
-  }, [currentExerciseIndex, currentSetIndex, isResting, currentExercise?.id])
 
   useEffect(() => {
     if (!session?.remoteSessionId) return
@@ -2897,7 +1585,6 @@ export default function WorkoutSessionComponent({
     sessionRef.current = updatedSession
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
   }
 
   // Replace one exercise's set list and persist it everywhere the live session
@@ -2952,7 +1639,6 @@ export default function WorkoutSessionComponent({
     sessionRef.current = updatedSession
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
     return newExercises
   }
 
@@ -2976,7 +1662,7 @@ export default function WorkoutSessionComponent({
     })
 
     // Same hand-off as logging the last set: on to the next exercise that
-    // still has work, and no rest dock counting down to nothing.
+    // still has work, and no rest timer counting down to nothing.
     const finishable = newExercises.every((ex: any) => canExerciseBeFinished(ex))
     if (finishable && restState) await setRestStateAndPersist(null, newExercises)
     if (!finishable && exerciseIndex === currentExerciseIndex) {
@@ -3055,7 +1741,6 @@ export default function WorkoutSessionComponent({
     sessionRef.current = updatedSession
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
   }
 
   const completeSet = async (
@@ -3156,7 +1841,6 @@ export default function WorkoutSessionComponent({
     sessionRef.current = updatedSession
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
 
     const workoutNowFinishable = newExercises.every((ex: any) => canExerciseBeFinished(ex))
     if (workoutNowFinishable) shouldStartRest = false
@@ -3246,7 +1930,7 @@ export default function WorkoutSessionComponent({
     // the whole point of a check button you hit with a bar still in your hands.
     if (toggledSet?.completed) haptic("logged")
 
-    // Nothing left to rest for. Without this the dock lingers over a FINISH
+    // Nothing left to rest for. Without this the timer lingers over a Finish
     // button counting down to a set that does not exist.
     if (workoutNowFinishable && restState) {
       await setRestStateAndPersist(null, newExercises)
@@ -3254,8 +1938,7 @@ export default function WorkoutSessionComponent({
 
     // Clearing an exercise used to leave the user parked on a finished page,
     // having to swipe or hit the rail before they could log anything else.
-    // Advance for them — but without focus intent, since rest has just started
-    // and popping the keyboard into a rest period would be wrong.
+    // Advance for them — but without the keyboard: rest has just started.
     if (
       toggledSet?.completed &&
       targetExerciseIndex === currentExerciseIndex &&
@@ -3281,7 +1964,6 @@ export default function WorkoutSessionComponent({
     sessionRef.current = updatedSession
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
   }
 
   // Reads the latest session/exercises via refs so it is safe to call from a
@@ -3658,7 +2340,6 @@ export default function WorkoutSessionComponent({
     }
     setSession(updatedSession)
     await saveSession(updatedSession)
-    signalAutoSaved()
   }
 
   useEffect(() => {
@@ -3679,12 +2360,31 @@ export default function WorkoutSessionComponent({
   }, [session?.id, session?.status, restState])
 
 
-  const handleTogglePlateCalc = () => {
-    const newValue = !showPlateCalc
-    setShowPlateCalc(newValue)
-    if (currentExercise?.name && typeof window !== "undefined") {
-      localStorage.setItem(`plate_viz_${currentExercise.name}`, JSON.stringify(newValue))
-    }
+  // Plate settings are remembered per exercise, on this device and in the
+  // account when signed in.
+  const setPlatesShown = (shown: boolean) => {
+    setShowPlateCalc(shown)
+    if (currentExercise?.name) localStorage.setItem(`plate_viz_${currentExercise.name}`, JSON.stringify(shown))
+  }
+
+  const changePlateMode = (mode: "per-side" | "total") => {
+    setPlateDisplayMode(mode)
+    if (!currentExercise?.name) return
+    localStorage.setItem(`plate_mode_${currentExercise.name}`, mode)
+    if (userId) void saveExerciseSettings(userId, currentExercise.name, { plateDisplayMode: mode })
+  }
+
+  const changeBarWeight = (value: number) => {
+    setPlateStartingWeight(value)
+    if (!currentExercise?.name) return
+    localStorage.setItem(`plate_start_${currentExercise.name}`, String(value))
+    if (userId) void saveExerciseSettings(userId, currentExercise.name, { barWeight: value })
+  }
+
+  const changeLayout = (next: ClusterLayout) => {
+    haptic("tap")
+    setLayout(next)
+    localStorage.setItem(LAYOUT_KEY, next)
   }
 
   const handleSetFieldFocus = (setId: string, field: "reps" | "weight") => {
@@ -3716,24 +2416,11 @@ export default function WorkoutSessionComponent({
     }, 0)
   }
 
-  const signalAutoSaved = () => {
-    setRecentlySaved(true)
-    if (recentlySavedTimeoutRef.current) {
-      clearTimeout(recentlySavedTimeoutRef.current)
-    }
-    recentlySavedTimeoutRef.current = setTimeout(() => {
-      setRecentlySaved(false)
-      recentlySavedTimeoutRef.current = null
-    }, 2000)
-  }
-
-  // Stable prop identities for the memoized ExercisePage. The heavy data
+  // Stable prop identities for the memoized exercise pages. The heavy data
   // handlers close over session/exercises, so they are wrapped through a "latest
   // handlers" ref: the wrapper identity is stable (empty deps), but it always
   // dispatches to the freshest handler — no stale closures, no touched internals.
   const exercisePageHandlersRef = useRef({
-    updateExerciseMachineSetting,
-    handleTogglePlateCalc,
     updateSetDataForExercise,
     handleSetFieldFocus,
     handleSetFieldBlur,
@@ -3743,10 +2430,9 @@ export default function WorkoutSessionComponent({
     endExerciseHere,
     restoreTrimmedSets,
     addSet,
+    setExerciseIndex,
   })
   exercisePageHandlersRef.current = {
-    updateExerciseMachineSetting,
-    handleTogglePlateCalc,
     updateSetDataForExercise,
     handleSetFieldFocus,
     handleSetFieldBlur,
@@ -3756,15 +2442,8 @@ export default function WorkoutSessionComponent({
     endExerciseHere,
     restoreTrimmedSets,
     addSet,
+    setExerciseIndex,
   }
-  const stableUpdateMachineSetting = useCallback(
-    (i: number, f: "seat", v: string) => exercisePageHandlersRef.current.updateExerciseMachineSetting(i, f, v),
-    [],
-  )
-  const stableTogglePlateCalc = useCallback(
-    () => exercisePageHandlersRef.current.handleTogglePlateCalc(),
-    [],
-  )
   const stableUpdateSetData = useCallback(
     (
       i: number,
@@ -3805,6 +2484,10 @@ export default function WorkoutSessionComponent({
     [],
   )
   const stableAddSet = useCallback((i: number) => exercisePageHandlersRef.current.addSet(i), [])
+  const stableSetExerciseIndex = useCallback(
+    (i: number) => void exercisePageHandlersRef.current.setExerciseIndex(i),
+    [],
+  )
   const registerWeightRef = useCallback((setId: string, node: HTMLInputElement | null) => {
     if (node) weightInputRefs.current.set(setId, node)
     else weightInputRefs.current.delete(setId)
@@ -3826,6 +2509,163 @@ export default function WorkoutSessionComponent({
       // ignore focus errors
     }
   }, [])
+  const setFieldHandlers = useMemo<SetFieldHandlers>(
+    () => ({
+      updateSetData: stableUpdateSetData,
+      onFieldFocus: (setId, field) => {
+        stableSetFieldFocus(setId, field)
+        setSelectedField(field)
+      },
+      onFieldBlur: stableSetFieldBlur,
+      onAutoSelect: stableInputAutoSelect,
+      setFocusedInput,
+      setRepCapErrors,
+      setValidationTrigger,
+      completeSet: stableCompleteSet,
+      registerWeightRef,
+      registerRepsRef,
+      focusSetField,
+    }),
+    [
+      stableUpdateSetData,
+      stableSetFieldFocus,
+      stableSetFieldBlur,
+      stableInputAutoSelect,
+      stableCompleteSet,
+      registerWeightRef,
+      registerRepsRef,
+      focusSetField,
+    ],
+  )
+
+  // The same sets last time. Reading them parses the whole workout history, so
+  // it happens when the exercises or their set counts change, not per render.
+  const setShape = exercises.map((exercise) => `${exercise.id}:${exercise.name}:${exercise.sets.length}`).join("|")
+  const lastSetsByExercise = useMemo(() => {
+    const map = new Map<string, Array<LastSet | null>>()
+    exercises.forEach((exercise) => {
+      map.set(
+        exercise.id,
+        exercise.sets.map((_: unknown, index: number) =>
+          getMostRecentCompletedSetPerformance(exercise.name, index, session?.id),
+        ),
+      )
+    })
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setShape, session?.id])
+
+  const progress: ProgressExercise[] = exercises.map((exercise) => {
+    const lastSets = lastSetsByExercise.get(exercise.id) ?? NO_LAST_SETS
+    const maxVolume = maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0
+    return {
+      id: exercise.id,
+      label: getExerciseLabel(exercise.name),
+      sets: exercise.sets.map((set: any, index: number) => ({
+        id: set.id ?? `${exercise.id}-${index}`,
+        done: Boolean(set.completed),
+        beat: Boolean(set.completed && compareSet(set, lastSets[index] ?? null, maxVolume)?.beat),
+      })),
+    }
+  })
+  const plannedSets = progress.reduce((sum, exercise) => sum + exercise.sets.length, 0)
+  const setsLeft = progress.reduce((sum, exercise) => sum + exercise.sets.filter((set) => !set.done).length, 0)
+  const timeLeft = minutesLeft({
+    setsLeft,
+    totalSets: plannedSets,
+    averageSecondsPerSet,
+    plannedTime: routine.estimatedTime,
+  })
+
+  // The timer dial needs to know how long this rest was, and the session only
+  // stores what is left. Longest seen since rest began: adding time refills
+  // the dial, taking time off drops it.
+  restTotalRef.current = isResting ? Math.max(restTotalRef.current, restState?.remainingSeconds ?? 0) : 0
+  const rest: RestClock | null = isResting
+    ? { remaining: restRemainingSeconds, total: restTotalRef.current }
+    : null
+
+  const pose = useMemo(
+    () => (stageSize ? clusterPose({ layout, resting: isResting, ...stageSize }) : null),
+    [layout, isResting, stageSize],
+  )
+
+  const currentName: string | undefined = currentExercise?.name
+  const refreshMachine = useCallback(() => setMachineVersion((version) => version + 1), [])
+  // Which machine this is today, from the account. It decides the weight step
+  // and whether there are plates, and it is saved with the workout.
+  useEffect(() => {
+    if (!currentName) return
+    let cancelled = false
+    void loadActiveEquipment(currentName).then(() => {
+      if (!cancelled) refreshMachine()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentName, refreshMachine])
+  const weightStep = useMemo(
+    () => getWeightStepForExercise(currentName ?? ""),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentName, machineVersion],
+  )
+  // A pin-selected stack has no plates to count.
+  const isWeightStack = useMemo(
+    () => (currentName ? usesWeightStack(getCachedEquipment(currentName)) : false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentName, machineVersion],
+  )
+  const stagePlates = (() => {
+    if (!showPlateCalc || isWeightStack || uiExerciseIndex !== currentExerciseIndex) return null
+    const weight = currentExercise?.sets?.[firstIncompleteIndex]?.weight
+    if (typeof weight !== "number") return null
+    return calculatePlates(weight, plateStartingWeight, plateDisplayMode, getMaxPlateForExercise(currentExercise.name))
+  })()
+
+  const coachNotes = currentName ? [...coachWorkoutNotes, ...notesForExerciseAtGym(currentName)] : coachWorkoutNotes
+
+  // Finishing an exercise moves straight on to the next, so the question about
+  // how it felt follows you there and is asked while you rest.
+  const ratingIndex = (() => {
+    if (isResting && restState && exercises[restState.exerciseIndex]?.completed) return restState.exerciseIndex
+    return currentExercise?.completed ? currentExerciseIndex : -1
+  })()
+  const ratingLabel = ratingIndex === -1 ? "" : getExerciseLabel(exercises[ratingIndex].name)
+  const ratingValue: ExerciseRating = ratingIndex === -1 ? null : (exercises[ratingIndex].rating ?? null)
+  const ratingTarget = useMemo<RatingTarget | null>(
+    () => (ratingIndex === -1 ? null : { exerciseIndex: ratingIndex, label: ratingLabel, rating: ratingValue }),
+    [ratingIndex, ratingLabel, ratingValue],
+  )
+
+  const nextIndexInOrder = currentExerciseIndex + 1 < exercises.length ? currentExerciseIndex + 1 : -1
+  const nextLabel = nextIndexInOrder === -1 ? "" : getExerciseLabel(exercises[nextIndexInOrder].name)
+  const nextExercise = useMemo(
+    () => (nextIndexInOrder === -1 ? null : { index: nextIndexInOrder, label: nextLabel }),
+    [nextIndexInOrder, nextLabel],
+  )
+
+  // Every exercise starts on its weight.
+  useEffect(() => {
+    setSelectedField("weight")
+  }, [currentExerciseIndex])
+
+  // The gauges are laid out to the space the pager really has: notes, a small
+  // screen and an unfolded one all change it.
+  useIsomorphicLayoutEffect(() => {
+    const container = scrollContainerRef.current
+    if (!container) return
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = container
+      if (!width || !height) return
+      setStageSize((prev) => (prev?.width === width && prev.height === height ? prev : { width, height }))
+    }
+    measure()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [isPagerReady])
+
   // Keyboard accessory bar. The iOS number pad has no return key, so every
   // Enter shortcut on the set row never exists on the phone: changing a number
   // meant tap, type, tap away to drop the keyboard, hunt for the check. While
@@ -3841,8 +2681,9 @@ export default function WorkoutSessionComponent({
       const nextTarget: { setId: string; field: "reps" | "weight" } | null =
         editingField === "weight"
           ? { setId: set.id, field: "reps" }
-          : sets[setIndex + 1]?.id
-            ? { setId: sets[setIndex + 1].id, field: "weight" }
+          : layout === "sets" && sets[setIndex + 1]?.id
+            ? // Only the list shows more than one set at a time.
+              { setId: sets[setIndex + 1].id, field: "weight" }
             : null
       return { exerciseIndex, setIndex, set, nextTarget }
     }
@@ -3902,7 +2743,7 @@ export default function WorkoutSessionComponent({
     [router],
   )
 
-  if (!isHydrated || exercises.length === 0) {
+  if (!isPagerReady) {
     return (
       <div
         className="min-h-screen"
@@ -3913,707 +2754,325 @@ export default function WorkoutSessionComponent({
     )
   }
 
-  if (isLandscapeMobile) {
-    const lsExercise = exercises[uiExerciseIndex]
-    if (!lsExercise) return null
-    const lsCurrentSetIndex = lsExercise.sets.findIndex((s: any) => !s.completed)
-    const lsActiveSetIndex = lsCurrentSetIndex === -1 ? 0 : lsCurrentSetIndex
-    const lsCanEdit = uiExerciseIndex <= currentExerciseIndex
+  const stageIndex = Math.min(uiExerciseIndex, exercises.length - 1)
+  const stageExercise = exercises[stageIndex]
+  const stageMaxVolume = maxSetVolumeByExercise.get(normalizeExerciseName(stageExercise.name)) ?? 0
 
-    return (
-      <div
-        className="flex flex-col"
-        style={{
-          height: "var(--app-vh)",
-          background: "var(--background)",
-          paddingLeft: "env(safe-area-inset-left, 0px)",
-          paddingRight: "env(safe-area-inset-right, 0px)",
-        }}
-      >
-        {/* Rest timer overlay */}
-        <AnimatePresence>
-          {isResting && restState ? (
-            <motion.div
-              key="rest-dock-ls"
-              className="fixed z-[70] flex items-center justify-between gap-3 border"
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8, transition: { duration: 0.2, ease: "easeOut" } }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              style={{
-                left: "calc(16px + env(safe-area-inset-left, 0px))",
-                right: "calc(16px + env(safe-area-inset-right, 0px))",
-                bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
-                borderColor: restRemainingSeconds <= 10 ? "var(--ink-35)" : "var(--ink-15)",
-                background: "rgba(0,0,0,0.75)",
-                borderRadius: "var(--radius-xs)",
-                padding: "6px 10px",
-              }}
-            >
-              <motion.div
-                className="flex items-end gap-2"
-                animate={{ opacity: restRemainingSeconds <= 10 ? [0.8, 1, 0.8] : 1 }}
-                transition={restRemainingSeconds <= 10 ? { duration: 1, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }}
-              >
-                <div className="flex flex-col items-start" style={{ paddingBottom: "3px" }}>
-                  <div className="text-ink-50" style={{ fontSize: "8px", fontWeight: 600, letterSpacing: "0.12em" }}>REST</div>
-                  {restExtensionTrend && (restExtensionTrend.currentMonthCount > 0 || restExtensionTrend.lastMonthCount > 0) && (
-                    <div style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.04em", color: "var(--ink-20)", lineHeight: 1, marginTop: "2px" }}>
-                      {restExtensionTrend.direction === "up" ? "↑" : restExtensionTrend.direction === "down" ? "↓" : "–"}{restExtensionTrend.currentMonthCount}/mo
-                    </div>
-                  )}
-                </div>
-                <div className="text-white leading-none" style={{ fontSize: "24px", fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display)" }}>
-                  {formatSeconds(restRemainingSeconds)}
-                </div>
-              </motion.div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => adjustRest(-30)}
-                  disabled={restRemainingSeconds <= 5}
-                  style={{ background: "var(--ink-06)", border: "none", borderRadius: "var(--radius-flat)", padding: "5px 8px", opacity: restRemainingSeconds <= 5 ? 0.35 : 1, touchAction: "manipulation" }}
-                  type="button"
-                >
-                  <span className="text-ink-90" style={{ fontSize: "10px", fontWeight: 500 }}>−30s</span>
-                </button>
-                <button
-                  onClick={() => adjustRest(30)}
-                  style={{ background: "var(--ink-06)", border: "none", borderRadius: "var(--radius-flat)", padding: "5px 8px", touchAction: "manipulation" }}
-                  type="button"
-                >
-                  <span className="text-ink-90" style={{ fontSize: "10px", fontWeight: 500 }}>+30s</span>
-                </button>
-                <button
-                  onClick={() => void setRestStateAndPersist(null)}
-                  style={{ background: "var(--ink-08)", border: "none", borderRadius: "var(--radius-flat)", padding: "5px 10px" }}
-                  type="button"
-                >
-                  <span className="text-ink-95" style={{ fontSize: "10px", fontWeight: 600, letterSpacing: "0.06em" }}>SKIP</span>
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+  // What the main button does next, in the order a workout runs.
+  const openSet = firstIncompleteIndex === -1 ? null : currentExercise.sets[firstIncompleteIndex]
+  const nextOpenIndex = (() => {
+    const isOpen = (exercise: any) => !canExerciseBeFinished(exercise)
+    const after = exercises.findIndex((exercise, index) => index > currentExerciseIndex && isOpen(exercise))
+    return after !== -1 ? after : exercises.findIndex((exercise, index) => index !== currentExerciseIndex && isOpen(exercise))
+  })()
+  const action: { label: string; quiet: boolean; run: () => void } = isResting
+    ? {
+        label: "Skip rest",
+        quiet: true,
+        run: () => {
+          haptic("tap")
+          void setRestStateAndPersist(null)
+        },
+      }
+    : openSet
+      ? {
+          label: isSetIncomplete(openSet) ? "Log set" : `Log ${openSet.weight} × ${openSet.reps}`,
+          quiet: false,
+          run: () => {
+            if (isSetIncomplete(openSet) || repCapErrors[openSet.id]) {
+              const field = isMissingWeight(openSet.weight) ? "weight" : "reps"
+              setValidationTrigger(Date.now())
+              setSelectedField(field)
+              if (openSet.id) focusSetField(openSet.id, field)
+              return
+            }
+            lastLoggedAtRef.current = Date.now()
+            setValidationTrigger(0)
+            void completeSet(firstIncompleteIndex, { exerciseIndex: currentExerciseIndex, startRest: true })
+          },
+        }
+      : canFinishWorkout || nextOpenIndex === -1
+        ? { label: "Finish workout", quiet: false, run: () => void finishWorkout() }
+        : { label: "Next exercise", quiet: false, run: () => void setExerciseIndex(nextOpenIndex) }
 
-        {/* Header */}
-        <div style={{ padding: "10px 16px 6px", flexShrink: 0 }}>
-          <div className="flex items-center gap-3">
-            <button onClick={handleExit} type="button" style={{ flexShrink: 0 }}>
-              <ArrowLeft size={16} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-            </button>
+  // Logging turns this button into the next thing under the same thumb: Skip,
+  // or on the last set Finish. A bounced tap must not land on that, nor undo
+  // the log it follows.
+  const runAction = () => {
+    if (Date.now() - lastLoggedAtRef.current < 350) return
+    action.run()
+  }
 
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h1
-                className="text-ink-95"
-                style={{ fontSize: "17px", fontWeight: 500, letterSpacing: "-0.01em", lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}
-                onClick={() => router.push(`/exercise/${encodeURIComponent(lsExercise.name)}?from=session`)}
-              >
-                {getExerciseLabel(lsExercise.name)}
-              </h1>
-              <div className="text-ink-50" style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", marginTop: "2px", fontFamily: "var(--font-label)" }}>
-                EXERCISE {uiExerciseIndex + 1} • {lsExercise.sets.length} {plural(lsExercise.sets.length, "SET", "SETS")}{lsExercise.targetReps ? ` • TARGET ${lsExercise.targetReps} ${plural(Number(lsExercise.targetReps), "REP", "REPS")}` : ""} • {session?.startedAt ? <SessionClock startedAt={session.startedAt} render={(f) => <>{f}</>} /> : formatSeconds(elapsedSeconds)}
-                {pacePillLabel && <span style={{ color: pacePillLabel.color }}> • {pacePillLabel.text}</span>}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3" style={{ flexShrink: 0 }}>
-              <div className="text-center">
-                <div className="text-ink-50" style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.12em", marginBottom: "1px" }}>SETS</div>
-                <div className="text-ink-70" style={{ fontSize: "11px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{totalSetsCompleted}/{totalSets}</div>
-              </div>
-              <div style={{ width: "1px", height: "16px", background: "var(--ink-06)" }} />
-              <button
-                onClick={() => { if (!canFinishWorkout) return; void finishWorkout() }}
-                className="transition-colors duration-base"
-                style={{
-                  fontFamily: "var(--font-label)",
-                  fontSize: "10px",
-                  fontWeight: 600,
-                  letterSpacing: "0.12em",
-                  padding: "6px 12px",
-                  borderRadius: "var(--radius-flat)",
-                  color: canFinishWorkout ? "var(--ink-95)" : "var(--ink-30)",
-                  background: canFinishWorkout ? "var(--ink-06)" : "var(--ink-02)",
-                  border: `1px solid ${canFinishWorkout ? "var(--ink-12)" : "var(--ink-08)"}`,
-                }}
-                type="button"
-                disabled={!canFinishWorkout}
-              >
-                FINISH
-              </button>
-            </div>
-          </div>
-
-          {/* Exercise navigation dots */}
-          <div className="relative flex items-center justify-center gap-1.5 mt-2">
-            {exercises.map((ex: any, index: number) => {
-              const isComplete = ex.sets.every((s: any) => s.completed && !isSetIncomplete(s))
-              const isCurrent = index === uiExerciseIndex
-              return (
-                <button
-                  key={ex.id}
-                  onClick={() => { focusIntentRef.current = true; void setExerciseIndex(index) }}
-                  type="button"
-                  className="transition-all duration-base"
-                  style={{
-                    width: isCurrent ? "20px" : "5px",
-                    height: "5px",
-                    background: isCurrent ? "var(--ink-50)" : isComplete ? "var(--ink-30)" : "var(--ink-12)",
-                    borderRadius: "var(--radius-flat)",
-                    border: "none",
-                  }}
-                />
-              )
-            })}
-            {exercises.length > 1 ? (
-              <button
-                type="button"
-                aria-label="Reorder exercises"
-                onClick={() => setIsReorderOpen(true)}
-                className="tap-target absolute"
-                style={{ right: 0, top: "50%", transform: "translateY(-50%)", background: "transparent", border: "none", padding: "4px" }}
-              >
-                <ListOrdered size={14} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Divider */}
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, var(--ink-06), transparent)", margin: "0 16px", flexShrink: 0 }} />
-
-        {/* Sets list */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "4px 16px 64px" }}>
-          {(() => {
-            // Same per-set history reads as the LAST column below, so no memo.
-            const reference = otherGymReference(lsExercise.name)
-            return reference ? <OtherGymReferenceLine reference={reference} compact /> : null
-          })()}
-          {lsExercise.sets.map((set: any, setIndex: number) => {
-            const setKey = set.id ?? `${lsExercise.id}-${setIndex}`
-            const isCurrentSet = setIndex === lsActiveSetIndex
-            const repCapError = repCapErrors[setKey] || set.validationFlags?.includes("reps_hard_invalid")
-            const missingWeight = isMissingWeight(set.weight)
-            const missingReps = isMissingReps(set.reps)
-            const showMissing = Boolean(validationTrigger) && isCurrentSet && (missingWeight || missingReps)
-            const lastSet = getMostRecentCompletedSetPerformance(lsExercise.name, setIndex, session?.id)
-            const comparison = getSetComparison(
-              set, lastSet,
-              maxSetVolumeByExercise.get(normalizeExerciseName(lsExercise.name)) ?? 0
-            )
-            const lsChip =
-              typeof set.weight === "number" && typeof set.reps === "number"
-                ? setComparisonToChip(comparison, set, lastSet)
-                : null
-
-            return (
-              <div
-                key={setKey}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "6px 0",
-                  borderBottom: "1px solid var(--ink-04)",
-                  opacity: isCurrentSet ? 1 : set.completed ? 0.45 : 0.65,
-                }}
-              >
-                {/* Set number */}
-                <div style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.12em", color: "var(--ink-50)", fontFamily: "var(--font-label)", minWidth: "28px", flexShrink: 0 }}>
-                  SET {setIndex + 1}
-                </div>
-
-                {/* Weight input */}
-                <div style={{ flex: 1 }}>
-                  <input
-                    type="number"
-                    value={set.weight ?? ""}
-                    onChange={(e) => {
-                      if (!lsCanEdit) return
-                      const raw = e.target.value
-                      if (!raw.trim()) { void updateSetDataForExercise(uiExerciseIndex, setIndex, "weight", null); return }
-                      const parsed = parseNumber(raw)
-                      if (parsed === null || parsed < 0) return
-                      void updateSetDataForExercise(uiExerciseIndex, setIndex, "weight", parsed)
-                    }}
-                    onFocus={(e) => {
-                      if (set.id) handleSetFieldFocus(set.id, "weight")
-                      handleInputAutoSelect(e)
-                      setFocusedInput(`${setKey}-weight`)
-                    }}
-                    onBlur={() => {
-                      if (set.id) handleSetFieldBlur(set.id, "weight")
-                      setFocusedInput(null)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return
-                      e.preventDefault()
-                      if (set.id) focusSetField(set.id, "reps")
-                    }}
-                    inputMode="decimal"
-                    enterKeyHint="next"
-                    placeholder="—"
-                    disabled={!lsCanEdit}
-                    className="w-full"
-                    style={{
-                      background: set.completed ? "var(--ink-02)" : focusedInput === `${setKey}-weight` ? "var(--ink-06)" : "var(--ink-04)",
-                      border: `1px solid ${showMissing && missingWeight ? "var(--ink-40)" : focusedInput === `${setKey}-weight` ? "var(--ink-20)" : "transparent"}`,
-                      borderRadius: "var(--radius-flat)", padding: "6px", fontSize: "16px", fontWeight: 600, letterSpacing: "-0.02em",
-                      color: set.completed ? "var(--ink-25)" : "var(--ink-95)",
-                      fontVariantNumeric: "tabular-nums", outline: "none", textAlign: "center",
-                    }}
-                  />
-                  <div style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.06em", color: "var(--ink-50)", textAlign: "center", marginTop: "2px" }}>LBS</div>
-                </div>
-
-                {/* Reps input */}
-                <div style={{ flex: 1 }}>
-                  <input
-                    type="number"
-                    value={set.reps ?? ""}
-                    onChange={(e) => {
-                      if (!lsCanEdit) return
-                      const raw = e.target.value
-                      if (!raw.trim()) { setRepCapErrors((prev) => ({ ...prev, [setKey]: false })); void updateSetDataForExercise(uiExerciseIndex, setIndex, "reps", null); return }
-                      const parsed = parseNumber(raw)
-                      if (parsed === null) return
-                      if (parsed > REP_MAX) { setRepCapErrors((prev) => ({ ...prev, [setKey]: true })); return }
-                      setRepCapErrors((prev) => ({ ...prev, [setKey]: false }))
-                      void updateSetDataForExercise(uiExerciseIndex, setIndex, "reps", Math.max(REP_MIN, parsed))
-                    }}
-                    onFocus={(e) => {
-                      if (set.id) handleSetFieldFocus(set.id, "reps")
-                      handleInputAutoSelect(e)
-                      setFocusedInput(`${setKey}-reps`)
-                    }}
-                    onBlur={() => {
-                      if (set.id) handleSetFieldBlur(set.id, "reps")
-                      setFocusedInput(null)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return
-                      e.preventDefault()
-                      e.currentTarget.blur()
-                      if (!lsCanEdit || set.completed) return
-                      if (isSetIncomplete(set) || repCapError) {
-                        setValidationTrigger(Date.now())
-                        return
-                      }
-                      void completeSet(setIndex, {
-                        exerciseIndex: uiExerciseIndex,
-                        startRest: isCurrentSet && uiExerciseIndex === currentExerciseIndex,
-                      })
-                    }}
-                    inputMode="numeric"
-                    enterKeyHint="done"
-                    placeholder="—"
-                    disabled={!lsCanEdit}
-                    className="w-full"
-                    style={{
-                      background: set.completed ? "var(--ink-02)" : focusedInput === `${setKey}-reps` ? "var(--ink-06)" : "var(--ink-04)",
-                      border: `1px solid ${(repCapError || (showMissing && missingReps)) ? "var(--ink-40)" : focusedInput === `${setKey}-reps` ? "var(--ink-20)" : "transparent"}`,
-                      borderRadius: "var(--radius-flat)", padding: "6px", fontSize: "16px", fontWeight: 600, letterSpacing: "-0.02em",
-                      color: set.completed ? "var(--ink-25)" : "var(--ink-95)",
-                      fontVariantNumeric: "tabular-nums", outline: "none", textAlign: "center",
-                    }}
-                  />
-                  <div style={{ fontSize: "8px", fontWeight: 500, letterSpacing: "0.06em", color: "var(--ink-50)", textAlign: "center", marginTop: "2px" }}>REPS</div>
-                </div>
-
-                {/* Complete button */}
-                <button
-                  onClick={() => {
-                    if (!lsCanEdit) return
-                    if (!set.completed && (isSetIncomplete(set) || repCapError)) { setValidationTrigger(Date.now()); return }
-                    void completeSet(setIndex, { exerciseIndex: uiExerciseIndex, startRest: isCurrentSet && uiExerciseIndex === currentExerciseIndex })
-                  }}
-                  disabled={!lsCanEdit || (!set.completed && (isSetIncomplete(set) || repCapError))}
-                  className="tap-target flex items-center justify-center"
-                  style={{
-                    width: "32px", height: "32px",
-                    background: set.completed ? "var(--ink-08)" : "var(--ink-04)",
-                    border: "none", borderRadius: "var(--radius-flat)", flexShrink: 0,
-                    opacity: !lsCanEdit || (!set.completed && (isSetIncomplete(set) || repCapError)) ? 0.35 : 1,
-                  }}
-                  type="button"
-                  aria-label={set.completed ? "Mark Set Incomplete" : "Complete Set"}
-                >
-                  {set.completed ? (
-                    <Check size={14} strokeWidth={2} style={{ color: "rgba(255,255,255,0.8)" }} />
-                  ) : (
-                    <div style={{ width: "10px", height: "10px", borderRadius: "var(--radius-flat)", border: "1px solid var(--ink-35)" }} />
-                  )}
-                </button>
-
-                {/* Last set comparison */}
-                {lastSet && (
-                  <div className="flex flex-col items-start gap-1" style={{ minWidth: "72px", flexShrink: 0 }}>
-                    <div style={{ fontFamily: "var(--font-label)", fontSize: "8px", fontWeight: 500, letterSpacing: "0.1em", color: "var(--ink-20)" }}>
-                      LAST {lastSet.weight} × {lastSet.reps}
-                    </div>
-                    {lsChip && <DeltaChip size="sm" tone={lsChip.tone} arrow={lsChip.arrow} value={lsChip.value} />}
-                  </div>
-                )}
-
-                {/* Validation error */}
-                {(repCapError || showMissing) && (
-                  <div className="flex items-center gap-1" style={{ flexShrink: 0 }}>
-                    <AlertCircle size={8} strokeWidth={2} style={{ color: "var(--ink-50)" }} />
-                    <div style={{ fontFamily: "var(--font-label)", fontSize: "8px", color: "var(--ink-50)" }}>
-                      {repCapError ? `Max ${REP_MAX}` : missingWeight ? "Enter weight" : "Enter reps"}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        <style>{`
-          input[type="number"]::-webkit-inner-spin-button,
-          input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-          input[type="number"] { -moz-appearance: textfield; }
-        `}</style>
-
-        <ReorderExercisesSheet
-          open={isReorderOpen}
-          onOpenChange={setIsReorderOpen}
-          exercises={exercises}
-          currentExerciseId={exercises[currentExerciseIndex]?.id}
-          canSaveToRoutine={canSaveToRoutine}
-          onApply={applyReorder}
-        />
-      </div>
+  const stepSelectedField = (direction: 1 | -1) => {
+    if (isResting) {
+      adjustRest(direction * REST_ADJUST_SECONDS)
+      return
+    }
+    // Through the ref: a held button steps faster than React re-renders.
+    const set = exercisesRef.current[currentExerciseIndex]?.sets?.[firstIncompleteIndex]
+    if (!set) return
+    haptic("tap")
+    const base = typeof set[selectedField] === "number" ? set[selectedField] : 0
+    if (selectedField === "weight") {
+      void updateSetDataForExercise(
+        currentExerciseIndex,
+        firstIncompleteIndex,
+        "weight",
+        Math.max(0, base + direction * weightStep.step),
+      )
+      return
+    }
+    if (repCapErrors[set.id]) setRepCapErrors((prev) => ({ ...prev, [set.id]: false }))
+    void updateSetDataForExercise(
+      currentExerciseIndex,
+      firstIncompleteIndex,
+      "reps",
+      Math.min(REP_MAX, Math.max(REP_MIN, base + direction)),
     )
   }
 
+  const selectedValue = openSet?.[selectedField]
+  const trimmedCount = Array.isArray(currentExercise.trimmedSets) ? currentExercise.trimmedSets.length : 0
+  const setActions =
+    trimmedCount > 0
+      ? [
+          {
+            label: `Bring back ${trimmedCount} ${plural(trimmedCount, "set", "sets")}`,
+            onClick: () => void restoreTrimmedSets(currentExerciseIndex),
+          },
+        ]
+      : [
+          { label: "Add set", onClick: () => void addSet(currentExerciseIndex) },
+          ...(openSet
+            ? [
+                {
+                  label: currentExercise.sets.some((set: any) => set.completed) ? "End exercise here" : "Skip exercise",
+                  onClick: () => void endExerciseHere(currentExerciseIndex),
+                },
+              ]
+            : []),
+        ]
+
   return (
-    <div
-      className="flex flex-col relative overflow-hidden"
+    <main
+      className="cluster-shell flex flex-col relative overflow-hidden"
       style={{
         height: "var(--app-vh)",
-        background: "var(--background)",
+        background: "#000",
+        color: "#fff",
       }}
     >
-      <div
-        className="relative z-10 flex-1 flex flex-col min-h-0"
+      <header
         style={{
-          paddingLeft: "calc(20px + env(safe-area-inset-left, 0px))",
-          paddingRight: "calc(20px + env(safe-area-inset-right, 0px))",
+          flexShrink: 0,
           // viewport-fit=cover means the page paints under the status bar, so
           // the header has to clear the Dynamic Island itself.
-          paddingTop: "calc(20px + env(safe-area-inset-top, 0px))",
+          padding:
+            "calc(10px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) 0 calc(20px + env(safe-area-inset-left, 0px))",
         }}
       >
-        <AnimatePresence>
-          {showRestDock ? (
-            <motion.div
-              key="rest-dock"
-              ref={restDockRef}
-              className="ios-glass fixed z-[70] flex items-center justify-between"
-              // Slides up from below rather than dropping in: it occupies the
-              // tab bar's slot, and it never blocks the set inputs behind it.
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{
-                opacity: 0,
-                y: 24,
-                transition: { duration: 0.3, ease: "easeOut" },
-              }}
-              transition={SPRINGS.glide}
-              style={{
-                left: "calc(16px + env(safe-area-inset-left, 0px))",
-                right: "calc(16px + env(safe-area-inset-right, 0px))",
-                bottom: "calc(36px + env(safe-area-inset-bottom, 0px))",
-                height: "66px",
-                borderRadius: "999px",
-                padding: "0 8px 0 22px",
-                pointerEvents: "auto",
-              }}
-            >
-              <motion.div
-                className="flex items-baseline"
-                style={{ gap: "10px", minWidth: 0 }}
-                animate={{
-                  opacity: restRemainingSeconds <= 10 ? [0.8, 1, 0.8] : 1,
-                }}
-                transition={
-                  restRemainingSeconds <= 10
-                    ? { duration: 1, repeat: Infinity, ease: "easeInOut" }
-                    : { duration: 0.2, ease: "linear" }
-                }
-              >
-                <span
-                  style={{
-                    fontFamily: "var(--font-label)",
-                    fontSize: "9px",
-                    fontWeight: 600,
-                    letterSpacing: "0.19em",
-                    color: "var(--ink-50)",
-                    lineHeight: 1,
-                  }}
-                >
-                  REST
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+          <button
+            type="button"
+            onClick={handleExit}
+            aria-label="Exit workout"
+            className="cluster-round"
+            style={{ width: 44, height: 44 }}
+          >
+            <ChevronLeft size={22} strokeWidth={2.2} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSoFar((value) => !value)}
+            data-testid="workout-readout"
+            style={{
+              minHeight: 44,
+              minWidth: 0,
+              padding: "0 8px",
+              background: "transparent",
+              border: "none",
+              color: "#fff",
+              fontSize: 17,
+              fontWeight: 500,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+            }}
+          >
+            {showSoFar ? (
+              <>
+                {session?.startedAt ? (
+                  <SessionClock
+                    startedAt={session.startedAt}
+                    render={(formatted) => <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatted} in</span>}
+                  />
+                ) : null}
+                <span style={{ marginLeft: 8, fontWeight: 400, color: "var(--ink-70)" }}>
+                  {formatVolumeK(totalVolume)} lb lifted
                 </span>
-                <span
-                  className="leading-none"
-                  style={{
-                    fontSize: "29px",
-                    fontVariantNumeric: "tabular-nums",
-                    fontFamily: "var(--font-display)",
-                    color: "#fff",
-                  }}
-                >
-                  {formatSeconds(restRemainingSeconds)}
-                </span>
-              </motion.div>
-
-              <div className="flex items-center" style={{ gap: "6px", flexShrink: 0 }}>
-                <RestCapsuleButton
-                  label="−30"
-                  onClick={() => adjustRest(-30)}
-                  disabled={restRemainingSeconds <= 5}
-                />
-                <RestCapsuleButton label="+30" onClick={() => adjustRest(30)} />
-                <button
-                  onClick={() => {
-                    // One tap, and rest is over: the countdown stops and the
-                    // capsule unmounts. No second tap to get rid of it.
-                    haptic("tap")
-                    void setRestStateAndPersist(null)
-                  }}
-                  className="flex items-center justify-center"
-                  aria-label="Skip rest"
-                  style={{
-                    width: "50px",
-                    height: "50px",
-                    borderRadius: "999px",
-                    background: "#fff",
-                    border: "none",
-                    color: "#000",
-                    touchAction: "manipulation",
-                    cursor: "pointer",
-                  }}
-                  type="button"
-                >
-                  <SkipForward size={20} strokeWidth={2} fill="currentColor" />
-                </button>
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-
-        <div
-          className="flex-shrink-0 pt-2"
-          style={{
-            paddingBottom: "12px",
-            marginTop: "0px",
-          }}
-        >
-          {/* Nav bar: chevron + routine name leading, the three live stats as
-              the centre title view, Finish as a trailing text action. */}
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <button
-              onClick={handleExit}
-              className="tap-target flex items-center transition-colors"
-              type="button"
-              aria-label="Exit workout"
-              style={{
-                flexShrink: 0,
-                maxWidth: "34%",
-                gap: "2px",
-                background: "transparent",
-                border: "none",
-                padding: "4px 4px 4px 0",
-                color: "#fff",
-                cursor: "pointer",
-              }}
-            >
-              <ChevronLeft size={24} strokeWidth={2.4} style={{ flexShrink: 0 }} />
-              <span
-                className="truncate"
-                style={{ fontSize: "17px", fontWeight: 400, letterSpacing: "-0.01em" }}
-              >
-                {session?.routineName || "Back"}
-              </span>
-            </button>
-
-            <div className="flex items-center justify-center" style={{ gap: "18px", flex: 1, minWidth: 0 }}>
-              {session?.startedAt ? (
-                <SessionClock
-                  startedAt={session.startedAt}
-                  render={(formatted) => <StatUnit value={formatted} label="TIME" size="sm" />}
-                />
-              ) : (
-                <StatUnit value="0:00" label="TIME" size="sm" />
-              )}
-              <StatUnit value={formatVolumeK(totalVolume)} unit="LB" label="VOLUME" size="sm" />
-              <StatUnit value={`${totalSetsCompleted}`} unit={`/ ${totalSets}`} label="SETS" size="sm" />
-            </div>
-
-            <button
-              onClick={() => {
-                if (!canFinishWorkout) return
-                void finishWorkout()
-              }}
-              className="tap-target transition-colors duration-base"
-              style={{
-                flexShrink: 0,
-                fontSize: "17px",
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-                padding: "4px 0 4px 8px",
-                background: "transparent",
-                border: "none",
-                color: canFinishWorkout ? "#fff" : "var(--ink-30)",
-                cursor: canFinishWorkout ? "pointer" : "default",
-              }}
-              type="button"
-              disabled={!canFinishWorkout}
-            >
-              Finish
-            </button>
-          </div>
-
-          <div className="flex items-center" style={{ gap: "8px" }}>
-            <div style={{ display: "flex", gap: "3px", flex: 1 }}>
-              {exercises.map((exercise, index) => {
-                const isComplete = exercise.sets.every((set: any) => set.completed && !isSetIncomplete(set))
-                const isCurrent = index === uiExerciseIndex
-                const totalExSets = exercise.sets.length
-                const completedEligible = exercise.sets.filter(
-                  (set: any) => set.completed && !isSetIncomplete(set)
-                ).length
-                const fillPct = totalExSets > 0 ? (completedEligible / totalExSets) * 100 : 0
-                const baseColor = isComplete
-                  ? "var(--ink-35)"
-                  : isCurrent
-                    ? "var(--ink-15)"
-                    : "var(--ink-10)"
-                const fillColor = isCurrent ? "rgba(255, 255, 255, 0.85)" : "rgba(255, 255, 255, 0.65)"
-                return (
-                  <button
-                    key={exercise.id}
-                    onClick={() => { focusIntentRef.current = true; void setExerciseIndex(index) }}
-                    className="tap-target"
-                    type="button"
-                    aria-label={`Exercise ${index + 1} of ${exercises.length}: ${getExerciseLabel(exercise.name)}, ${completedEligible} of ${totalExSets} sets`}
-                    style={{
-                      flex: 1,
-                      padding: "12px 0",
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: "relative",
-                        height: "3px",
-                        borderRadius: "var(--radius-flat)",
-                        background: baseColor,
-                        overflow: "hidden",
-                      }}
-                    >
-                      {!isComplete && fillPct > 0 && (
-                        <div
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            width: `${fillPct}%`,
-                            background: fillColor,
-                            borderRadius: "var(--radius-flat)",
-                          }}
-                        />
-                      )}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-            {exercises.length > 1 ? (
-              <button
-                type="button"
-                aria-label="Reorder exercises"
-                onClick={() => setIsReorderOpen(true)}
-                className="tap-target"
-                style={{ flexShrink: 0, background: "transparent", border: "none", padding: "4px" }}
-              >
-                <ListOrdered size={15} strokeWidth={1.5} style={{ color: "var(--ink-50)" }} />
-              </button>
-            ) : null}
-          </div>
-
-          {/* scope="workout" notes belong to the session, not to any one
-              exercise, so they sit once under the rail rather than repeating on
-              every page of the carousel. */}
-          <CoachNoteList
-            notes={coachWorkoutNotes}
-            onDismiss={dismissCoachNote}
-            style={{ marginTop: "10px" }}
-          />
+              </>
+            ) : setsLeft === 0 ? (
+              "All sets done"
+            ) : (
+              <>
+                {setsLeft} {plural(setsLeft, "set", "sets")}
+                {timeLeft !== null ? (
+                  <span style={{ marginLeft: 8, fontWeight: 400, color: "var(--ink-70)" }}>{timeLeft} min left</span>
+                ) : (
+                  " left"
+                )}
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!canFinishWorkout) return
+              void finishWorkout()
+            }}
+            disabled={!canFinishWorkout}
+            className="cluster-pill"
+            style={{ flexShrink: 0 }}
+          >
+            Finish
+          </button>
         </div>
 
+        <WorkoutProgressBar
+          exercises={progress}
+          currentIndex={stageIndex}
+          onSelect={(index) => void setExerciseIndex(index)}
+        />
+
+        {/* The session's notes, then this exercise's. Out here rather than on
+            the page, so the gauges simply take the height that is left. */}
+        {coachNotes.length > 0 ? (
+          <CoachNoteList
+            tile
+            notes={coachNotes}
+            onDismiss={dismissNoteAtGym}
+            style={{ maxHeight: 116, overflowY: "auto", marginBottom: 10 }}
+          />
+        ) : null}
+      </header>
+
+      <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+        {pose ? (
+          <ClusterStage
+            exercise={stageExercise}
+            lastSets={lastSetsByExercise.get(stageExercise.id) ?? NO_LAST_SETS}
+            maxSetVolume={stageMaxVolume}
+            pose={pose}
+            selectedField={selectedField}
+            focusedInput={focusedInput}
+            rest={rest}
+            plates={stagePlates}
+            platesNote={plateDisplayMode === "per-side" ? "per side" : "total"}
+          />
+        ) : null}
         <div
           ref={scrollContainerRef}
           data-testid="exercise-pager"
           onScroll={handleScroll}
-          className="flex-1 min-h-0 flex overflow-x-auto overflow-y-hidden"
+          className="flex overflow-x-auto overflow-y-hidden"
           style={{
+            position: "relative",
+            height: "100%",
             scrollSnapType: "x mandatory",
             scrollBehavior: "smooth",
+            scrollbarWidth: "none",
             WebkitOverflowScrolling: "touch",
           }}
         >
-          {exercises.map((exercise: any, exerciseIndex: number) => (
-            <ExercisePage
-              key={exercise.id}
-              exercise={exercise}
-              exerciseIndex={exerciseIndex}
-              currentExerciseIndex={currentExerciseIndex}
-              exercisesCount={exercises.length}
-              isDeload={isDeload}
-              showPlateCalc={showPlateCalc}
-              plateDisplayMode={plateDisplayMode}
-              plateStartingWeight={plateStartingWeight}
-              focusedInput={focusedInput}
-              validationTrigger={validationTrigger}
-              repCapErrors={repCapErrors}
-              sessionId={session?.id}
-              userId={userId}
-              maxSetVolumeByExercise={maxSetVolumeByExercise}
-              updateExerciseMachineSetting={stableUpdateMachineSetting}
-              handleTogglePlateCalc={stableTogglePlateCalc}
-              updateSetDataForExercise={stableUpdateSetData}
-              handleSetFieldFocus={stableSetFieldFocus}
-              handleSetFieldBlur={stableSetFieldBlur}
-              handleInputAutoSelect={stableInputAutoSelect}
-              setFocusedInput={setFocusedInput}
-              setRepCapErrors={setRepCapErrors}
-              setValidationTrigger={setValidationTrigger}
-              completeSet={stableCompleteSet}
-              rateExercise={stableRateExercise}
-              endExerciseHere={stableEndExerciseHere}
-              restoreTrimmedSets={stableRestoreTrimmedSets}
-              addSet={stableAddSet}
-              setPlateDisplayMode={setPlateDisplayMode}
-              setPlateStartingWeight={setPlateStartingWeight}
-              onOpenExercise={openExercisePage}
-              coachNotes={notesForExerciseAtGym(exercise.name)}
-              onDismissCoachNote={dismissNoteAtGym}
-              registerWeightRef={registerWeightRef}
-              registerRepsRef={registerRepsRef}
-              focusSetField={focusSetField}
-              isRestDockOpen={showRestDock}
-              restDockHeight={restDockHeight}
-            />
-          ))}
+          {pose
+            ? exercises.map((exercise: any, exerciseIndex: number) => (
+                <ClusterExercisePage
+                  key={exercise.id}
+                  exercise={exercise}
+                  label={getExerciseLabel(exercise.name)}
+                  exerciseIndex={exerciseIndex}
+                  currentExerciseIndex={currentExerciseIndex}
+                  isDeload={isDeload}
+                  layout={layout}
+                  pose={pose}
+                  isResting={isResting}
+                  selectedField={selectedField}
+                  onSelectField={setSelectedField}
+                  focusedInput={focusedInput}
+                  validationTrigger={validationTrigger}
+                  repCapErrors={repCapErrors}
+                  lastSets={lastSetsByExercise.get(exercise.id) ?? NO_LAST_SETS}
+                  maxSetVolume={maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0}
+                  weightStep={weightStep.step}
+                  ratingTarget={ratingTarget}
+                  nextExercise={exerciseIndex === currentExerciseIndex ? nextExercise : null}
+                  handlers={setFieldHandlers}
+                  onSelectExercise={stableSetExerciseIndex}
+                  rateExercise={stableRateExercise}
+                  endExerciseHere={stableEndExerciseHere}
+                  restoreTrimmedSets={stableRestoreTrimmedSets}
+                  addSet={stableAddSet}
+                  onOpenExercise={openExercisePage}
+                />
+              ))
+            : null}
         </div>
       </div>
+
+      <footer
+        style={{
+          position: "relative",
+          flexShrink: 0,
+          display: "flex",
+          flexDirection: "column",
+          gap: "12px",
+          width: "100%",
+          maxWidth: 560,
+          margin: "0 auto",
+          padding:
+            "8px calc(20px + env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px))",
+        }}
+      >
+        <ClusterToolbar
+          layout={layout}
+          onLayoutChange={changeLayout}
+          onReorder={exercises.length > 1 ? () => setIsReorderOpen(true) : undefined}
+          onOptions={() => setIsOptionsOpen(true)}
+        />
+        <ClusterActions
+          label={action.label}
+          quiet={action.quiet}
+          onAction={runAction}
+          onStep={stepSelectedField}
+          canDecrease={
+            isResting ? restRemainingSeconds > 5 : Boolean(openSet) && (selectedValue ?? 0) > (selectedField === "reps" ? REP_MIN : 0)
+          }
+          canIncrease={isResting || (Boolean(openSet) && !(selectedField === "reps" && (selectedValue ?? 0) >= REP_MAX))}
+          steps={
+            isResting
+              ? { kind: "rest", decrease: `−${REST_ADJUST_SECONDS}`, increase: `+${REST_ADJUST_SECONDS}` }
+              : selectedField === "weight"
+                ? {
+                    kind: "value",
+                    decrease: `Decrease weight by ${weightStep.step} pounds`,
+                    increase: `Increase weight by ${weightStep.step} pounds`,
+                  }
+                : { kind: "value", decrease: "Decrease reps by 1", increase: "Increase reps by 1" }
+          }
+        />
+      </footer>
+
+      {/* The dial is decorative, so the countdown is also here as text. Not a
+          live region: a number read out every second would drown the workout. */}
+      {rest ? (
+        <span role="timer" aria-label="Rest left" className="sr-only">
+          {formatClock(rest.remaining)}
+        </span>
+      ) : null}
 
       {editingSet && editingField ? (
         <SetKeyboardBar
           field={editingField}
+          weightStep={getWeightStepForExercise(exercises[editingSet.exerciseIndex].name).step}
           isLogged={Boolean(editingSet.set.completed)}
           canLog={!isSetIncomplete(editingSet.set) && !repCapErrors[editingSet.set.id]}
           hasNext={editingSet.nextTarget !== null}
@@ -4623,33 +3082,33 @@ export default function WorkoutSessionComponent({
         />
       ) : null}
 
-      <style>{`
-        input[type="number"]::-webkit-inner-spin-button,
-        input[type="number"]::-webkit-outer-spin-button {
-          -webkit-appearance: none;
-          margin: 0;
+      <ExerciseOptionsSheet
+        open={isOptionsOpen}
+        onOpenChange={setIsOptionsOpen}
+        exerciseName={currentExercise.name}
+        label={getExerciseLabel(currentExercise.name)}
+        seat={isMachineExercise(currentExercise.name) ? (currentExercise.machineSettings?.seat ?? "") : undefined}
+        onSeatChange={(value) => void updateExerciseMachineSetting(currentExerciseIndex, "seat", value)}
+        weightStep={weightStep}
+        onWeightStepChange={(step) => {
+          saveWeightStep(currentExercise.name, step)
+          refreshMachine()
+        }}
+        onEquipmentChange={refreshMachine}
+        plates={
+          isWeightStack
+            ? null
+            : {
+                shown: showPlateCalc,
+                onShownChange: setPlatesShown,
+                mode: plateDisplayMode,
+                onModeChange: changePlateMode,
+                barWeight: plateStartingWeight,
+                onBarWeightChange: changeBarWeight,
+              }
         }
-
-        input[type="number"] {
-          -moz-appearance: textfield;
-        }
-
-        @keyframes rest-shimmer {
-          0%   { opacity: 0.5;  box-shadow: 0 0 1.5px rgba(255,255,255,0.15); }
-          8%   { opacity: 1;    box-shadow: 0 0 6px rgba(255,255,255,0.62), 0 0 11px rgba(255,255,255,0.3); }
-          22%  { opacity: 0.6;  box-shadow: 0 0 2px rgba(210,205,255,0.2); }
-          52%  { opacity: 0.86; box-shadow: 0 0 5px rgba(165,185,255,0.44), 0 0 9px rgba(190,160,255,0.22); }
-          70%  { opacity: 0.66; box-shadow: 0 0 2px rgba(200,190,255,0.18); }
-          100% { opacity: 0.5;  box-shadow: 0 0 1.5px rgba(255,255,255,0.15); }
-        }
-        .rest-shimmer {
-          animation: rest-shimmer 3.4s ease-in-out infinite;
-          will-change: opacity, box-shadow;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .rest-shimmer { animation: none; opacity: 1; box-shadow: 0 0 3px rgba(255,255,255,0.25); }
-        }
-      `}</style>
+        setActions={setActions}
+      />
 
       <ReorderExercisesSheet
         open={isReorderOpen}
@@ -4659,173 +3118,6 @@ export default function WorkoutSessionComponent({
         canSaveToRoutine={canSaveToRoutine}
         onApply={applyReorder}
       />
-    </div>
-  )
-}
-
-/**
- * The keyboard accessory bar: glass strip on the visual viewport's bottom edge
- * (above the on-screen keyboard) while a set field is focused. Its buttons
- * cancel pointerdown so the field keeps focus and the keyboard stays up; the
- * one that logs the set drops both on purpose.
- */
-function SetKeyboardBar({
-  field,
-  isLogged,
-  canLog,
-  hasNext,
-  onStep,
-  onNext,
-  onLog,
-}: {
-  field: "reps" | "weight"
-  isLogged: boolean
-  canLog: boolean
-  hasNext: boolean
-  onStep: (delta: number) => void
-  onNext: () => void
-  onLog: () => void
-}) {
-  const [inset, setInset] = useState(0)
-  // iOS floats its own ▲ ▼ ✓ form-assistant pill over the page just above
-  // the keyboard — roughly 20–60pt up from the keyboard's top edge, outside
-  // what the visual viewport reports. A bar parked on the viewport's bottom
-  // edge ends up underneath it, half covered and half untappable, so on iOS
-  // the bar lifts clear of it while a keyboard is up.
-  const isIOS =
-    typeof navigator !== "undefined" &&
-    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1))
-  const assistantClearance = inset > 0 && isIOS ? 64 : 0
-
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    // The layout viewport does not shrink for the keyboard in a standalone
-    // web app, but the visual viewport does: its bottom edge is the keyboard.
-    const update = () =>
-      setInset(Math.max(0, window.innerHeight - (viewport.offsetTop + viewport.height)))
-    update()
-    viewport.addEventListener("resize", update)
-    viewport.addEventListener("scroll", update)
-    return () => {
-      viewport.removeEventListener("resize", update)
-      viewport.removeEventListener("scroll", update)
-    }
-  }, [])
-
-  const step = field === "weight" ? 5 : 1
-  const keepFocus = (event: React.PointerEvent) => event.preventDefault()
-
-  const button = (
-    label: string,
-    onClick: () => void,
-    options: { primary?: boolean; dim?: boolean; testId?: string } = {},
-  ) => (
-    <button
-      type="button"
-      onPointerDown={keepFocus}
-      onClick={onClick}
-      data-testid={options.testId}
-      className="flex items-center justify-center transition-opacity duration-150"
-      style={{
-        minWidth: options.primary ? "92px" : "56px",
-        height: "44px",
-        padding: "0 14px",
-        borderRadius: "999px",
-        border: "none",
-        background: options.primary ? "#fff" : "var(--ink-12)",
-        boxShadow: options.primary ? "none" : "inset 0 0 0 0.5px var(--ink-15)",
-        color: options.primary ? "#000" : "#fff",
-        fontFamily: options.primary ? "var(--font-label)" : undefined,
-        fontSize: options.primary ? "11px" : "15px",
-        fontWeight: 600,
-        letterSpacing: options.primary ? "0.12em" : "0",
-        fontVariantNumeric: "tabular-nums",
-        opacity: options.dim ? 0.5 : 1,
-        touchAction: "manipulation",
-        cursor: "pointer",
-      }}
-    >
-      {label}
-    </button>
-  )
-
-  return (
-    <div
-      role="toolbar"
-      aria-label={field === "weight" ? "Weight entry" : "Reps entry"}
-      data-testid="set-keyboard-bar"
-      className="ios-glass fixed z-[95] flex items-center"
-      style={{
-        // Lifted clear of the iOS pill it floats as a toolbar; on the edge it
-        // runs edge to edge like a keyboard row.
-        left: assistantClearance ? 12 : 0,
-        right: assistantClearance ? 12 : 0,
-        bottom: inset + assistantClearance,
-        gap: "8px",
-        padding: "6px 12px",
-        // With no keyboard (hardware keyboard, desktop) the bar sits on the
-        // home indicator instead, so it clears that.
-        paddingBottom: inset > 0 ? "6px" : "calc(6px + env(safe-area-inset-bottom, 0px))",
-        borderRadius: assistantClearance ? 20 : 0,
-      }}
-    >
-      {button(`−${step}`, () => onStep(-step), { testId: "kb-step-down" })}
-      {button(`+${step}`, () => onStep(step), { testId: "kb-step-up" })}
-      <span
-        style={{
-          flex: 1,
-          textAlign: "center",
-          fontFamily: "var(--font-label)",
-          fontSize: "9px",
-          fontWeight: 700,
-          letterSpacing: "0.18em",
-          color: "var(--ink-50)",
-        }}
-      >
-        {field === "weight" ? "LB" : "REPS"}
-      </span>
-      {hasNext ? button("NEXT", onNext, { testId: "kb-next" }) : null}
-      {isLogged
-        ? button("DONE", onLog, { primary: true, testId: "kb-log" })
-        : button("LOG SET", onLog, { primary: true, dim: !canLog, testId: "kb-log" })}
-    </div>
-  )
-}
-
-/** A 50pt circular ±30 button on the rest capsule's glass. */
-function RestCapsuleButton({
-  label,
-  onClick,
-  disabled = false,
-}: {
-  label: string
-  onClick: () => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex items-center justify-center transition-opacity duration-150"
-      style={{
-        width: "50px",
-        height: "50px",
-        borderRadius: "999px",
-        background: "var(--ink-12)",
-        border: "none",
-        boxShadow: "inset 0 0 0 0.5px var(--ink-15)",
-        color: "#fff",
-        fontSize: "13px",
-        fontWeight: 600,
-        opacity: disabled ? 0.35 : 1,
-        touchAction: "manipulation",
-        cursor: disabled ? "default" : "pointer",
-      }}
-    >
-      {label}
-    </button>
+    </main>
   )
 }

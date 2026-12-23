@@ -27,6 +27,7 @@ test("rest after an exercise's last set uses the learned transition time", async
   await page.addInitScript(
     ({ routineSeed, samples }) => {
       if (localStorage.getItem("__transition_seeded") === "true") return
+      localStorage.setItem("akt_cluster_layout_v1", "sets")
       localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
       localStorage.removeItem("workoutSessions")
       localStorage.removeItem("workoutSets")
