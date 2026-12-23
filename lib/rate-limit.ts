@@ -25,6 +25,8 @@ function schedulePrune() {
       if (entry.resetAt < now) store.delete(key)
     }
   }, 5 * 60 * 1000)
+  // Housekeeping is no reason to keep a process running.
+  pruneTimer.unref?.()
 }
 
 export type RateLimitResult =

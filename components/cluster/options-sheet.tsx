@@ -8,16 +8,8 @@ import { WEIGHT_STEP_CHOICES, type WeightStep } from "@/lib/weight-step"
 import type { PlateMode } from "@/lib/plate-math"
 import { describeEquipment, type EquipmentRecord } from "@/lib/equipment"
 import { IosSegmentedControl, IosSwitch } from "@/components/ios/controls"
-import { SPRINGS } from "@/lib/motion"
 import { EquipmentPage, useActiveEquipment } from "./equipment-page"
-import { Sheet } from "./sheet"
-
-const pageMotion = (side: -1 | 1) => ({
-  initial: { x: `${side * 60}%`, opacity: 0 },
-  animate: { x: 0, opacity: 1 },
-  exit: { x: `${side * 60}%`, opacity: 0 },
-  transition: SPRINGS.glide,
-})
+import { Sheet, sheetPage } from "./sheet"
 
 /**
  * Everything about an exercise that is set once and then left alone: the
@@ -83,7 +75,7 @@ export function ExerciseOptionsSheet({
       {/* The two pages pass each other sideways while the sheet changes height. */}
       <AnimatePresence initial={false} mode="popLayout">
         {page === "options" ? (
-          <motion.div key="options" {...pageMotion(-1)}>
+          <motion.div key="options" {...sheetPage(-1)}>
               <div style={{ background: "var(--tray)", borderRadius: "var(--radius-tray)", padding: "4px 18px" }}>
                 <button type="button" onClick={() => setPage("equipment")} className="home-row" style={{ minHeight: 54 }}>
                   <span>Equipment</span>
@@ -183,7 +175,7 @@ export function ExerciseOptionsSheet({
               </div>
           </motion.div>
         ) : (
-          <motion.div key="equipment" {...pageMotion(1)}>
+          <motion.div key="equipment" {...sheetPage(1)}>
             <EquipmentPage
               exerciseName={exerciseName}
               current={equipment}

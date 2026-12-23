@@ -547,10 +547,14 @@ test.describe("Browsing other days during an active workout", () => {
     const cell = page.getByTestId(`calendar-day-${key}`)
     // Near the end of a month, tomorrow is on the next page.
     if (!(await cell.count())) await page.getByRole("button", { name: offset > 0 ? "Next month" : "Previous month" }).click()
-    // The first tap picks a day, a second opens it.
-    if ((await cell.getAttribute("aria-current")) !== "date") await cell.click()
-    await expect(cell).toHaveAttribute("aria-current", "date")
     await cell.click()
+    await expect(cell).toHaveAttribute("aria-current", "date")
+    // A planned day opens its exercises; from there, or for a rest day by the
+    // first tab, on to the day itself.
+    const plan = page.getByRole("dialog")
+    if (await plan.isVisible()) await plan.getByRole("button", { name: "Go to this day" }).click()
+    else await page.getByRole("group", { name: "View" }).getByRole("button").first().click()
+    await expect(plan).toHaveCount(0)
   }
 
   const activeSession = {

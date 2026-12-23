@@ -11,6 +11,18 @@ const LEFT = "calc(20px + env(safe-area-inset-left, 0px))"
 const RIGHT = "calc(20px + env(safe-area-inset-right, 0px))"
 
 /**
+ * How a sheet's pages pass each other: the first page is on the left (-1), the
+ * one it leads to on the right (1). For `motion.div`s directly inside an
+ * `AnimatePresence initial={false} mode="popLayout"`.
+ */
+export const sheetPage = (side: -1 | 1) => ({
+  initial: { x: `${side * 60}%`, opacity: 0 },
+  animate: { x: 0, opacity: 1 },
+  exit: { x: `${side * 60}%`, opacity: 0 },
+  transition: SPRINGS.glide,
+})
+
+/**
  * The sheet every rebuilt screen uses: a title, a way out, and whatever it
  * holds. It grows and shrinks to fit when what it holds changes, scrolls when
  * that is too much, and sits on top of the keyboard.

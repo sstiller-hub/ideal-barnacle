@@ -1,6 +1,7 @@
 // lib/supabase-sync.ts
 import { supabase } from "@/lib/supabase"
 import { getWorkoutHistory, type CompletedWorkout } from "@/lib/workout-storage"
+import { completedSetsInWorkout, countCloudSets, mergeCloudWorkouts } from "@/lib/set-counts"
 import { plural } from "@/lib/utils"
 
 // Local outbox for offline-first sync
@@ -164,6 +165,10 @@ async function upsertWorkoutGraph(workout: WorkoutPayload, userId: string) {
   if (!supabase) throw new Error("Supabase client not initialized")
   // Upsert workout
   const workoutId = ensureWorkoutUuid(workout)
+  if (completedSetsInWorkout(workout) < (await countCloudSets(supabase, workoutId))) {
+    console.warn("Kept the cloud copy of a workout: it has more sets", workoutId)
+    return
+  }
   const workoutRow = {
     id: workoutId,
     user_id: userId,
@@ -398,22 +403,14 @@ export async function pullSupabaseToLocal() {
     })
   }
 
-  // Merge cloud into local (cloud wins by id)
+  // Merge cloud into local (cloud wins, unless the phone's copy has more sets)
   if (typeof window !== "undefined") {
     const local = getWorkoutHistory() as CompletedWorkout[]
-    const byId = new Map<string, CompletedWorkout | WorkoutPayload>()
-    local.forEach((w) => {
-      if (w.id) byId.set(w.id, w)
-    })
-    cloudWorkouts.forEach((w) => {
-      if (w.id) byId.set(w.id, w)
-    })
-
     const getWorkoutTime = (workout: CompletedWorkout | WorkoutPayload) => {
       const date = "performed_at" in workout ? workout.performed_at : workout.date
       return new Date(date ?? 0).getTime()
     }
-    const merged = Array.from(byId.values()).sort((a, b) => getWorkoutTime(b) - getWorkoutTime(a))
+    const merged = mergeCloudWorkouts<CompletedWorkout, WorkoutPayload>(local, cloudWorkouts).sort((a, b) => getWorkoutTime(b) - getWorkoutTime(a))
 
     localStorage.setItem("workout_history", JSON.stringify(merged))
   }
@@ -528,18 +525,14 @@ export async function pullWorkoutsForExerciseId(exerciseId: string): Promise<voi
 
   if (cloudWorkouts.length === 0) return
 
-  // Step 4: Merge cloud data into localStorage (cloud wins by ID, same as pullSupabaseToLocal).
+  // Step 4: Merge cloud data into localStorage (same rule as pullSupabaseToLocal).
   if (typeof window !== "undefined") {
     const local = getWorkoutHistory() as CompletedWorkout[]
-    const byId = new Map<string, CompletedWorkout | WorkoutPayload>()
-    local.forEach((w) => { if (w.id) byId.set(w.id, w) })
-    cloudWorkouts.forEach((w) => { if (w.id) byId.set(w.id, w) })
-
     const getWorkoutTime = (workout: CompletedWorkout | WorkoutPayload) => {
       const date = "performed_at" in workout ? workout.performed_at : workout.date
       return new Date(date ?? 0).getTime()
     }
-    const merged = Array.from(byId.values()).sort((a, b) => getWorkoutTime(b) - getWorkoutTime(a))
+    const merged = mergeCloudWorkouts<CompletedWorkout, WorkoutPayload>(local, cloudWorkouts).sort((a, b) => getWorkoutTime(b) - getWorkoutTime(a))
     localStorage.setItem("workout_history", JSON.stringify(merged))
   }
 }

@@ -19,6 +19,7 @@ export function PlanSheet({
   title,
   exercises,
   lastTime,
+  onShowDay,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -26,9 +27,23 @@ export function PlanSheet({
   exercises: PlanExercise[]
   /** The last time this workout was done, as a link to it. */
   lastTime: { label: string; value: string; onClick: () => void } | null
+  /** When it was opened from the month: the way to the day itself. */
+  onShowDay?: () => void
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} label={`${title} exercises`} title={title}>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      label={`${title} exercises`}
+      title={title}
+      footer={
+        onShowDay ? (
+          <button type="button" onClick={onShowDay} className="cluster-pill sheet-button" style={{ width: "100%" }}>
+            Go to this day
+          </button>
+        ) : undefined
+      }
+    >
       {lastTime ? (
         <button
           type="button"
