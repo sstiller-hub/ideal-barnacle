@@ -1,9 +1,3 @@
-/**
- * Kova App — Workout Alerts Integration
- *
- * Queries unseen Tier 1 & 2 alerts for the workout summary. Home deliberately
- * shows none: across every past workout they pile up into a number nobody acts on.
- */
 "use client"
 
 import { useEffect, useState } from "react"
@@ -20,21 +14,22 @@ export interface WorkoutAlert {
   workout_id: string
 }
 
-/**
- * Fetch unseen Tier 1 + 2 alerts for the current user, optionally limited to
- * the ones raised by a single workout.
- */
-export async function fetchUnseenAlerts(workoutId?: string): Promise<WorkoutAlert[]> {
+export const FLAG_LABELS = {
+  BUMP_DUE: "Ready for more weight",
+  REGRESSION: "Slipping",
+  STALE: "Stalled",
+  BUMP_TOO_AGGRESSIVE: "Last jump was too big",
+} as const
+
+async function fetchUnseenAlerts(workoutId: string): Promise<WorkoutAlert[]> {
   if (!supabase) return []
 
-  let query = supabase
+  const { data, error } = await supabase
     .from("workout_alerts")
     .select("id, exercise_name, flag, tier, message, action, created_at, workout_id")
     .is("seen_at", null)
     .lte("tier", 2)
-  if (workoutId) query = query.eq("workout_id", workoutId)
-
-  const { data, error } = await query
+    .eq("workout_id", workoutId)
     .order("tier", { ascending: true }) // Tier 1 first
     .order("created_at", { ascending: false }) // Newest first within tier
 
@@ -45,60 +40,55 @@ export async function fetchUnseenAlerts(workoutId?: string): Promise<WorkoutAler
   return data || []
 }
 
-/**
- * Mark one or more alerts as seen (dismiss from banner).
- */
-export async function markAlertsSeen(alertIds: string[]): Promise<void> {
+/** A dismissed alert never comes back. */
+async function markAlertSeen(alertId: string): Promise<void> {
   if (!supabase) return
   const { error } = await supabase
     .from("workout_alerts")
     .update({ seen_at: new Date().toISOString() })
-    .in("id", alertIds)
+    .eq("id", alertId)
 
-  if (error) console.error("Failed to mark alerts seen:", error)
+  if (error) console.error("Failed to mark alert seen:", error)
 }
 
+/** How long to wait before looking, each time. */
+const LOOKS = [0, 2000, 4500]
+
 /**
- * React hook for the workout summary screen. Pass a
- * workoutId to show only that workout's alerts (the summary screen), so a leg
- * day never lists a backlog of arm and shoulder flags from earlier sessions.
+ * The exercises one workout flagged, for its summary. Home deliberately shows
+ * none: across every past workout they pile up into a number nobody acts on.
  *
- * Example usage:
- *   const { alerts, dismiss } = useWorkoutAlerts(workoutId)
- *   if (alerts.length > 0) <WorkoutAlertsBanner alerts={alerts} onDismiss={dismiss} />
+ * The server works these out while it saves the workout, which starts only
+ * moments before the summary opens. So look again a couple of times, and stop
+ * as soon as something is there.
  */
-export function useWorkoutAlerts(workoutId?: string | null) {
+export function useWorkoutAlerts(workoutId: string | null) {
   const [alerts, setAlerts] = useState<WorkoutAlert[]>([])
-  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetchUnseenAlerts(workoutId ?? undefined).then((data) => {
-      setAlerts(data)
-      setLoading(false)
-    })
+    setAlerts([])
+    if (!workoutId || !supabase) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const look = (attempt: number) => {
+      void fetchUnseenAlerts(workoutId).then((data) => {
+        if (cancelled) return
+        if (data.length > 0) setAlerts(data)
+        else if (attempt + 1 < LOOKS.length) timer = setTimeout(() => look(attempt + 1), LOOKS[attempt + 1])
+      })
+    }
+    look(0)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [workoutId])
 
-  const dismiss = async (alertId?: string) => {
-    if (!supabase) return
-    const ids = alertId ? [alertId] : alerts.map((a) => a.id)
-    await markAlertsSeen(ids)
-    setAlerts((prev) => (alertId ? prev.filter((a) => a.id !== alertId) : []))
+  const dismiss = async (alertId: string) => {
+    setAlerts((prev) => prev.filter((alert) => alert.id !== alertId))
+    await markAlertSeen(alertId)
   }
 
-  return { alerts, loading, dismiss }
+  return { alerts, dismiss }
 }
-
-/**
- * Tier label helpers for UI rendering
- */
-export const TIER_LABELS = {
-  1: { label: "Act Now", color: "#EF4444", emoji: "🔴" },
-  2: { label: "Watch Closely", color: "#F59E0B", emoji: "🟡" },
-} as const
-
-export const FLAG_LABELS = {
-  BUMP_DUE: "Weight Bump Due",
-  REGRESSION: "Slipping",
-  STALE: "Stalled",
-  BUMP_TOO_AGGRESSIVE: "Bump Too Heavy",
-} as const

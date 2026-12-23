@@ -73,6 +73,7 @@ import {
 import { targetForSet } from "@/lib/set-comparison"
 import { HomeScreen, type HomeFaceView, type HomeRow, type MonthDay } from "@/components/home/home-screen"
 import { PlanSheet } from "@/components/home/plan-sheet"
+import { lastSameWorkout as findLastSameWorkout, workoutsBefore } from "@/lib/last-time"
 import { plural } from "@/lib/utils"
 import { useDeloadWeek } from "@/hooks/useDeloadWeek"
 import { runExerciseRenameMigration } from "@/lib/exercise-rename-migration"
@@ -1137,23 +1138,9 @@ export default function Home() {
   const completedComparison = useMemo(() => {
     if (actualState !== "completed" || !workoutForDate) return null
     const current = workoutForDate
-    const currentDay = new Date(current.date)
-    currentDay.setHours(0, 0, 0, 0)
-    const earlier = [...workoutHistory]
-      .filter((w) => w.id !== current.id)
-      .filter((w) => {
-        const d = new Date(w.date)
-        d.setHours(0, 0, 0, 0)
-        return d.getTime() < currentDay.getTime()
-      })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    // Only compare against the most recent prior session of the SAME routine
-    // (matched by name). We intentionally do NOT fall back to the Upper/Lower
-    // type: two different Lower routines (e.g. "Legs 1 – Quad Dominant" vs
-    // "Legs 2 – Glutes + Hamstrings") have largely different exercise lists, so
-    // a cross-routine volume delta would be apples-to-oranges. If there's no
-    // prior session of this exact routine, the comparison is hidden.
-    const prev = earlier.find((w) => w.name === current.name)
+    // Hidden without an earlier session of this exact routine: two different
+    // leg days share too few exercises for the totals to mean anything.
+    const prev = findLastSameWorkout(current, workoutsBefore(current, workoutHistory))
     if (!prev) return null
 
     const currentVolume = current.stats?.totalVolume ?? 0

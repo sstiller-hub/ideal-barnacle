@@ -65,22 +65,6 @@ import { VolumeControls } from "@/components/volume-controls"
 import { IosNavPage } from "@/components/ios/nav-bar"
 import { IosCard, IosGroup, IosSectionFooter, IosSectionHeader } from "@/components/ios/grouped"
 
-function areEquivalentSets(a: { reps: number | null; weight: number | null; completed: boolean }, b: { reps: number | null; weight: number | null; completed: boolean }): boolean {
-  return (
-    (a.reps ?? null) === (b.reps ?? null) &&
-    (a.weight ?? null) === (b.weight ?? null) &&
-    Boolean(a.completed) === Boolean(b.completed)
-  )
-}
-
-function collapseMirroredSixSetPattern<T extends { reps: number | null; weight: number | null; completed: boolean }>(sets: T[]): T[] {
-  if (sets.length < 4 || sets.length % 2 !== 0) return sets
-  for (let i = 0; i < sets.length; i += 2) {
-    if (!areEquivalentSets(sets[i], sets[i + 1])) return sets
-  }
-  return sets.filter((_, i) => i % 2 === 0)
-}
-
 function formatPeriodLabel(date: string, aggregation: Aggregation): string {
   // Session points carry the workout's own date, which is a full ISO timestamp
   // for logged sessions; week and month points carry bucket keys. parseWorkoutDate
@@ -133,7 +117,7 @@ export default function ExerciseHistoryPage() {
 
   const seenWorkoutIds = new Set<string>()
   const seenWorkoutKeys = new Set<string>()
-  const baseHistory = rawHistory.filter((workout) => {
+  const history = rawHistory.filter((workout) => {
     if (workout?.id) {
       if (seenWorkoutIds.has(workout.id)) return false
       seenWorkoutIds.add(workout.id)
@@ -159,15 +143,6 @@ export default function ExerciseHistoryPage() {
     if (seenWorkoutKeys.has(compositeKey)) return false
     seenWorkoutKeys.add(compositeKey)
     return true
-  })
-
-  const history = baseHistory.map((workout) => {
-    const exercises = workout.exercises.map((exercise) => {
-      const collapsedSets = collapseMirroredSixSetPattern(exercise.sets)
-      if (collapsedSets === exercise.sets) return exercise
-      return { ...exercise, sets: collapsedSets }
-    })
-    return { ...workout, exercises }
   })
 
   const annotatedSeries = useMemo(

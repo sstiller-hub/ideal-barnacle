@@ -2,87 +2,42 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { plural } from "@/lib/utils"
-import { AlertTriangle, Share } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { IosNavPage } from "@/components/ios/nav-bar"
-import { IosCard, IosGroup, IosRow, IosSectionHeader } from "@/components/ios/grouped"
-import { DeltaChip } from "@/components/ledger/delta-chip"
-import { IosStat } from "@/components/ios/stat"
-import { getWorkoutHistory, normalizeExerciseName, type CompletedWorkout } from "@/lib/workout-storage"
-import { isSetEligibleForStats } from "@/lib/set-validation"
-import { isWarmupExercise } from "@/lib/exercise-heuristics"
-import { copyWorkoutToClipboard } from "@/lib/workout-export"
 import { toast } from "sonner"
+import { SummaryScreen } from "@/components/summary/summary-screen"
 import { useWorkoutAlerts } from "@/hooks/useWorkoutAlerts"
-import WorkoutAlertsBanner from "@/components/workout-alerts-banner"
-import AktIndicatorChip from "@/components/akt-indicator-chip"
 import {
   coachNoteTarget,
   fetchAutoResolvedCoachNotes,
   formatClearedNoteLine,
   type ResolvedCoachNote,
 } from "@/lib/coach-notes"
+import { formatMinutes, splitRoutineName } from "@/lib/home-faces"
+import { copyWorkoutToClipboard } from "@/lib/workout-export"
+import { getWorkoutHistory, normalizeExerciseName, type CompletedWorkout } from "@/lib/workout-storage"
+import { summariseWorkout } from "@/lib/workout-summary"
 
-type WorkoutRow = {
-  id: string
-  name: string
-  performed_at?: string
-  date?: string
-  routine_id?: string | null
-  routineId?: string | null
-  startedAt?: string
-  endedAt?: string
-  duration?: number
+const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+
+/** The date, and the hours when they are known. */
+function describeWhen(workout: CompletedWorkout): string {
+  // `date` is set to noon for grouping by day, so the clock comes from startedAt.
+  const date = new Date(workout.startedAt ?? workout.date).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  })
+  if (!workout.startedAt || !workout.endedAt) return date
+  return `${date}, ${formatTime(workout.startedAt)} – ${formatTime(workout.endedAt)}`
 }
 
-type WorkoutExerciseRow = {
-  id: string
-  workout_id: string
-  exercise_id: string
-  name: string
-  sort_index: number
-}
-
-type WorkoutSetRow = {
-  id: string
-  workout_exercise_id: string
-  set_index: number
-  reps: number | null
-  weight: number | null
-  completed: boolean
-  validation_flags?: string[] | null
-}
-
-type SummaryExercise = WorkoutExerciseRow & {
-  sets: WorkoutSetRow[]
-}
-
-function toPerformedAt(workout: WorkoutRow) {
-  return workout.performed_at || workout.date || new Date().toISOString()
-}
-
-function getBestSet(sets: WorkoutSetRow[]) {
-  return sets.reduce(
-    (best, set) => {
-      const volume = (set.weight ?? 0) * (set.reps ?? 0)
-      const bestVolume = (best.weight ?? 0) * (best.reps ?? 0)
-      if (volume > bestVolume) return set
-      if (volume === bestVolume) {
-        if ((set.weight ?? 0) > (best.weight ?? 0)) return set
-        if ((set.weight ?? 0) === (best.weight ?? 0) && (set.reps ?? 0) > (best.reps ?? 0)) return set
-      }
-      return best
-    },
-    sets[0],
-  )
-}
-
-function getMaxRepsAtWeight(sets: WorkoutSetRow[], weight: number) {
-  return Math.max(
-    ...sets.filter((s) => (s.weight ?? 0) === weight).map((s) => s.reps ?? 0),
-    0,
-  )
+function describeDuration(workout: CompletedWorkout): string | null {
+  const seconds =
+    workout.duration ??
+    (workout.startedAt && workout.endedAt
+      ? Math.floor((new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) / 1000)
+      : null)
+  if (seconds === null) return null
+  return seconds < 60 ? "Under a minute" : formatMinutes(seconds)
 }
 
 export default function WorkoutSummaryPage() {
@@ -90,36 +45,10 @@ export default function WorkoutSummaryPage() {
   const searchParams = useSearchParams()
   const workoutId = searchParams.get("workoutId") ?? searchParams.get("id")
 
-  const { alerts: workoutAlerts, dismiss: dismissWorkoutAlert } = useWorkoutAlerts(workoutId)
-  const [workout, setWorkout] = useState<WorkoutRow | null>(null)
-  const [rawWorkout, setRawWorkout] = useState<CompletedWorkout | null>(null)
-  const [exercises, setExercises] = useState<SummaryExercise[]>([])
-  const [baselineExercises, setBaselineExercises] = useState<SummaryExercise[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { alerts, dismiss: dismissAlert } = useWorkoutAlerts(workoutId)
+  const [found, setFound] = useState<{ workout: CompletedWorkout; history: CompletedWorkout[] } | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [clearedNotes, setClearedNotes] = useState<ResolvedCoachNote[]>([])
-
-  const buildSummaryExercises = (workoutRecord: CompletedWorkout): SummaryExercise[] => {
-    return workoutRecord.exercises.map((exercise, idx) => {
-      const workoutExerciseId = `${workoutRecord.id}-${idx}`
-      return {
-        id: workoutExerciseId,
-        workout_id: workoutRecord.id,
-        exercise_id: exercise.id || exercise.name,
-        name: exercise.name,
-        sort_index: idx,
-        sets: exercise.sets.map((set, setIndex) => ({
-          id: `${workoutExerciseId}-${setIndex}`,
-          workout_exercise_id: workoutExerciseId,
-          set_index: setIndex,
-          reps: set.reps ?? null,
-          weight: set.weight ?? null,
-          completed: set.completed,
-          validation_flags: set.validationFlags ?? undefined,
-        })),
-      }
-    })
-  }
 
   useEffect(() => {
     if (!workoutId) {
@@ -127,71 +56,37 @@ export default function WorkoutSummaryPage() {
       return
     }
 
-    let cancelled = false
-    const maxAttempts = 5
-
-    const loadSummary = (attempt: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // The workout is normally there already; give a slow save a moment.
+    const load = (attemptsLeft: number) => {
       const history = getWorkoutHistory()
-      const workoutRecord = history.find((w) => w.id === workoutId) || null
-
-      if (!workoutRecord) {
-        if (attempt < maxAttempts - 1) {
-          setTimeout(() => {
-            if (!cancelled) loadSummary(attempt + 1)
-          }, 250)
-          return
-        }
-        if (!cancelled) {
-          setLoading(false)
-          setNotFound(true)
-        }
-        return
+      const workout = history.find((candidate) => candidate.id === workoutId)
+      if (workout) {
+        setFound({ workout, history })
+        setNotFound(false)
+      } else if (attemptsLeft > 0) {
+        timer = setTimeout(() => load(attemptsLeft - 1), 250)
+      } else {
+        setNotFound(true)
       }
-
-      const workoutRow: WorkoutRow = {
-        id: workoutRecord.id,
-        name: workoutRecord.name,
-        performed_at: workoutRecord.date,
-        date: workoutRecord.date,
-        startedAt: workoutRecord.startedAt,
-        endedAt: workoutRecord.endedAt,
-        duration: workoutRecord.duration,
-      }
-
-      const assembledExercises = buildSummaryExercises(workoutRecord)
-      const baselineWorkout = history
-        .filter((w) => w.id !== workoutRecord.id && w.name === workoutRecord.name)
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0]
-
-      setWorkout(workoutRow)
-      setRawWorkout(workoutRecord)
-      setExercises(assembledExercises)
-      setBaselineExercises(baselineWorkout ? buildSummaryExercises(baselineWorkout) : null)
-      setLoading(false)
-      setNotFound(false)
     }
-
-    loadSummary(0)
-
-    return () => {
-      cancelled = true
-    }
+    load(4)
+    return () => clearTimeout(timer)
   }, [router, workoutId])
+
+  const workout = found?.workout ?? null
 
   // Notes this session cleared. Resolution happens server-side inside the
   // commit request, which the finish handler fires just before routing here —
   // so the rows may not exist yet on first paint. Poll a few times, back off,
   // and stop the moment something lands (or nothing ever does).
   useEffect(() => {
-    if (!rawWorkout) return
+    if (!workout) return
 
-    const since = rawWorkout.startedAt ?? rawWorkout.date
+    const since = workout.startedAt ?? workout.date
     if (!since) return
 
-    const targets = [
-      ...rawWorkout.exercises.map((exercise) => exercise.name),
-      rawWorkout.name,
-    ]
+    const targets = [...workout.exercises.map((exercise) => exercise.name), workout.name]
 
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -216,514 +111,62 @@ export default function WorkoutSummaryPage() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [rawWorkout])
+  }, [workout])
 
-  // The casing the exercise was actually logged under, so a cleared line reads
-  // like the set list instead of like the note's lowercased target.
-  const clearedDisplayNames = useMemo(() => {
-    const names = new Map<string, string>()
-    exercises.forEach((exercise) => {
-      names.set(coachNoteTarget(exercise.name), exercise.name)
-    })
-    if (workout?.name) names.set(coachNoteTarget(workout.name), workout.name)
-    return names
-  }, [exercises, workout])
+  const summary = useMemo(() => (found ? summariseWorkout(found.workout, found.history) : null), [found])
 
-  const summary = useMemo<{
-    totalVolume: number
-    totalValidSets: number
-    excludedSets: number
-    exercisesCount: number
-    prCount: number
-    improvedCount: number
-    warmupExerciseCount: number
-    nonWarmupExerciseCount: number
-    biggestJump: { name: string; delta: number } | null
-    exerciseSummaries: {
-      exercise: SummaryExercise
-      volume: number
-      volumeDelta: number
-      bestSet: WorkoutSetRow | null
-      excluded: number
-      prBadges: string[]
-      improved: boolean
-      isWarmup: boolean
-      baselineHasData: boolean
-    }[]
-    baselineTotalVolume: number
-  } | null>(() => {
-    if (!workout) return null
+  const cleared = useMemo(() => {
+    // The casing the exercise was actually logged under, so a cleared line
+    // reads like the set list instead of like the note's lowercased target.
+    const names = new Map((workout?.exercises ?? []).map((exercise) => [coachNoteTarget(exercise.name), exercise.name]))
+    if (workout) names.set(coachNoteTarget(workout.name), workout.name)
+    return clearedNotes.map((note) => ({ id: note.id, text: formatClearedNoteLine(note, names) }))
+  }, [clearedNotes, workout])
 
-    const exercisesByKey = new Map<string, SummaryExercise>()
-    exercises.forEach((ex) => {
-      exercisesByKey.set(normalizeExerciseName(ex.name), ex)
-    })
-
-    const baselineByKey = new Map<string, SummaryExercise>()
-    baselineExercises?.forEach((ex) => {
-      baselineByKey.set(normalizeExerciseName(ex.name), ex)
-    })
-
-    let totalVolume = 0
-    let totalValidSets = 0
-    let excludedSets = 0
-    let prCount = 0
-    let improvedCount = 0
-    let warmupExerciseCount = 0
-    let biggestJump: { name: string; delta: number } | null = null
-
-    const exerciseSummaries = Array.from(exercisesByKey.values()).map((exercise) => {
-      const isWarmup = isWarmupExercise(exercise.name)
-      if (isWarmup) warmupExerciseCount += 1
-      const validSets = exercise.sets.filter((set) =>
-        isSetEligibleForStats({
-          reps: set.reps,
-          weight: set.weight,
-          completed: set.completed,
-          validationFlags: set.validation_flags ?? undefined,
-        })
-      )
-      const excluded = exercise.sets.filter((set) => set.completed && !validSets.includes(set)).length
-      excludedSets += excluded
-      totalValidSets += validSets.length
-
-      const volume = validSets.reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0)
-      totalVolume += volume
-
-      const bestSet = validSets.length > 0 ? getBestSet(validSets) : null
-
-      const baseline = baselineByKey.get(normalizeExerciseName(exercise.name))
-      const baselineValidSets = baseline
-        ? baseline.sets.filter((set) =>
-            isSetEligibleForStats({
-              reps: set.reps,
-              weight: set.weight,
-              completed: set.completed,
-              validationFlags: set.validation_flags ?? undefined,
-            })
-          )
-        : []
-      const baselineVolume = baselineValidSets.reduce(
-        (sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0),
-        0,
-      )
-      const baselineHasData = baselineValidSets.length > 0
-      const volumeDelta = baselineHasData ? volume - baselineVolume : 0
-
-      const maxWeight = Math.max(...validSets.map((s) => s.weight ?? 0), 0)
-      const baselineMaxWeight = Math.max(...baselineValidSets.map((s) => s.weight ?? 0), 0)
-      const weightPR = baselineHasData && !isWarmup && maxWeight >= baselineMaxWeight + 1
-
-      const repsAtBestWeight = getMaxRepsAtWeight(validSets, maxWeight)
-      const baselineWeightForReps = baselineValidSets.some((s) => (s.weight ?? 0) === maxWeight)
-        ? maxWeight
-        : baselineMaxWeight
-      const baselineRepsAtWeight = getMaxRepsAtWeight(baselineValidSets, baselineWeightForReps)
-      const repsPR = baselineHasData && !isWarmup && repsAtBestWeight >= baselineRepsAtWeight + 1
-
-      const volumePR =
-        baselineHasData && !isWarmup && baselineVolume > 0 && volume >= baselineVolume * 1.01
-
-      const prBadges = [
-        weightPR ? "Weight PR" : null,
-        repsPR ? "Rep PR" : null,
-        volumePR ? "Volume PR" : null,
-      ].filter(Boolean) as string[]
-
-      if (!isWarmup) prCount += prBadges.length
-      const improved = !isWarmup && (prBadges.length > 0 || volumeDelta > 0)
-      if (improved) improvedCount += 1
-      if (!isWarmup && baselineHasData && volumeDelta > 0) {
-        if (!biggestJump || volumeDelta > biggestJump.delta) {
-          biggestJump = { name: exercise.name, delta: volumeDelta }
-        }
-      }
-
-      return {
-        exercise,
-        volume,
-        volumeDelta,
-        bestSet,
-        excluded,
-        prBadges,
-        improved,
-        isWarmup,
-        baselineHasData,
-      }
-    })
-
-    const baselineTotalVolume = baselineExercises
-      ? baselineExercises
-          .flatMap((ex) => ex.sets)
-          .filter((set) =>
-            isSetEligibleForStats({
-              reps: set.reps,
-              weight: set.weight,
-              completed: set.completed,
-              validationFlags: set.validation_flags ?? undefined,
-            })
-          )
-          .reduce((sum, set) => sum + (set.weight ?? 0) * (set.reps ?? 0), 0)
-      : 0
-
-    return {
-      totalVolume,
-      totalValidSets,
-      excludedSets,
-      exercisesCount: exercises.length,
-      prCount,
-      improvedCount,
-      warmupExerciseCount,
-      nonWarmupExerciseCount: exercises.length - warmupExerciseCount,
-      biggestJump,
-      exerciseSummaries,
-      baselineTotalVolume,
-    }
-  }, [workout, exercises, baselineExercises])
-
-  if (loading) {
+  if (!workout || !summary) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted-foreground">Loading summary...</p>
-      </div>
+      <main style={{ display: "grid", placeItems: "center", minHeight: "var(--app-vh)", padding: 24, background: "#000" }}>
+        {notFound ? (
+          <div style={{ textAlign: "center" }}>
+            <h1 style={{ fontSize: 20, lineHeight: "26px", fontWeight: 500 }}>Workout not found</h1>
+            <p style={{ fontSize: 15, lineHeight: "21px", color: "var(--ink-70)", marginTop: 6 }}>It may have been deleted.</p>
+            <button type="button" onClick={() => router.push("/")} className="cluster-pill" style={{ marginTop: 18 }}>
+              Back to Home
+            </button>
+          </div>
+        ) : null}
+      </main>
     )
   }
 
-  if (notFound || !workout || !summary) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <p className="text-muted-foreground">Workout summary not found.</p>
-          <Button onClick={() => router.push("/")}>Back to Home</Button>
-        </div>
-      </div>
-    )
-  }
-
-  const performedAt = toPerformedAt(workout)
-  const dateLabel = new Date(performedAt).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  })
-  // Use startedAt for the actual time display (date is noon-normalized for grouping only)
-  const headerTimeSource = workout.startedAt ?? performedAt
-  const fullDateLabel = new Date(headerTimeSource).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  })
-
-  const formatTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
-
-  const formatDuration = (seconds: number) => {
-    const h = Math.floor(seconds / 3600)
-    const m = Math.floor((seconds % 3600) / 60)
-    if (h > 0) return `${h}h ${m}m`
-    return `${m} min`
-  }
-
-  // Display numerals want a short form — 44.1K reads at 34pt, 44,120 does not.
-  const formatVolumeK = (lb: number) =>
-    lb >= 1000 ? `${(lb / 1000).toFixed(1)}K` : `${Math.round(lb)}`
-
-  const durationSeconds =
-    workout.duration ??
-    (workout.startedAt && workout.endedAt
-      ? Math.floor((new Date(workout.endedAt).getTime() - new Date(workout.startedAt).getTime()) / 1000)
-      : null)
-
-  const timeRangeLabel =
-    workout.startedAt && workout.endedAt
-      ? `${formatTime(workout.startedAt)} – ${formatTime(workout.endedAt)}`
-      : null
-
-  const deltaLabel =
-    summary.baselineTotalVolume > 0
-      ? `${summary.totalVolume >= summary.baselineTotalVolume ? "+" : ""}${Math.round(
-          ((summary.totalVolume - summary.baselineTotalVolume) / summary.baselineTotalVolume) * 100
-        )}%`
-      : "Baseline set"
+  const { title, focus } = splitRoutineName(workout.name)
+  const alertByExercise = new Map(alerts.map((alert) => [normalizeExerciseName(alert.exercise_name), alert]))
 
   return (
-    <div className="min-h-screen pb-20" style={{ background: "var(--background)" }}>
-      <IosNavPage
-        backLabel="Home"
-        onBack={() => router.push("/")}
-        title={workout.name}
-        longTitle
-        subtitle={fullDateLabel}
-        action={
-          rawWorkout ? (
-            <button
-              type="button"
-              className="ios-navbar__action"
-              aria-label="Copy workout"
-              onClick={async () => {
-                try {
-                  await copyWorkoutToClipboard(rawWorkout)
-                  toast.success("Workout copied to clipboard")
-                } catch {
-                  toast.error("Failed to copy workout")
-                }
-              }}
-            >
-              <Share size={22} strokeWidth={1.8} />
-            </button>
-          ) : null
+    <SummaryScreen
+      title={title}
+      detail={[focus, describeWhen(workout)].filter((line): line is string => Boolean(line))}
+      time={describeDuration(workout)}
+      summary={summary}
+      flagFor={(name) => alertByExercise.get(normalizeExerciseName(name)) ?? null}
+      onDismissFlag={(id) => void dismissAlert(id)}
+      clearedNotes={cleared}
+      onCopy={async () => {
+        try {
+          await copyWorkoutToClipboard(workout)
+          toast.success("Workout copied")
+        } catch {
+          toast.error("Couldn't copy the workout")
         }
-      >
-      <div className="max-w-2xl mx-auto space-y-6">
-        {workoutAlerts.length > 0 && (
-          <WorkoutAlertsBanner alerts={workoutAlerts} onDismiss={dismissWorkoutAlert} className="" />
-        )}
-
-        {/* One "Session" band: the four numbers that describe the workout,
-            as display numerals over their labels. */}
-        <IosCard>
-          <div className="flex justify-between" style={{ gap: "8px" }}>
-            <IosStat value={formatVolumeK(summary.totalVolume)} label="Volume" />
-            <IosStat
-              value={durationSeconds !== null ? formatDuration(durationSeconds) : dateLabel}
-              label={durationSeconds !== null ? "Duration" : "Workout date"}
-            />
-            <IosStat value={`${summary.totalValidSets}`} label="Sets" />
-            <IosStat value={`${summary.exercisesCount}`} label="Exercises" />
-          </div>
-          <div
-            className="flex items-center gap-2"
-            style={{ marginTop: "16px", paddingTop: "14px", borderTop: "0.5px solid var(--ios-hairline)" }}
-          >
-            <DeltaChip
-              size="sm"
-              tone={summary.baselineTotalVolume > 0 && summary.totalVolume > summary.baselineTotalVolume ? "good" : "neutral"}
-              value={deltaLabel.toUpperCase()}
-            />
-            {summary.baselineTotalVolume > 0 && (
-              <span style={{ fontSize: "13px", color: "var(--ink-50)" }}>vs last time</span>
-            )}
-            {timeRangeLabel && (
-              <span style={{ fontSize: "13px", color: "var(--ink-50)", marginLeft: "auto" }}>{timeRangeLabel}</span>
-            )}
-          </div>
-        </IosCard>
-
-        <div>
-          <IosSectionHeader>Performance</IosSectionHeader>
-          <IosGroup>
-            <IosRow
-              label="Exercises improved"
-              value={`${summary.improvedCount} of ${summary.nonWarmupExerciseCount}`}
-            />
-            {summary.biggestJump && (
-              <IosRow
-                label="Biggest volume jump"
-                detail={summary.biggestJump.name}
-                value={`+${Math.round(summary.biggestJump.delta).toLocaleString()} lb`}
-              />
-            )}
-            {summary.excludedSets > 0 && (
-              <IosRow
-                label={
-                  <span className="inline-flex items-center" style={{ gap: "8px" }}>
-                    <AlertTriangle size={16} strokeWidth={2} style={{ color: "var(--warn-ink)" }} />
-                    Sets excluded from stats
-                  </span>
-                }
-                value={`${summary.excludedSets}`}
-              />
-            )}
-          </IosGroup>
-        </div>
-
-        <IosGroup>
-          <IosRow
-            label="Log to Whoop"
-            chevron
-            onClick={() => router.push(`/workout-summary/transcribe?workoutId=${workout.id}`)}
-          />
-          <IosRow label="View workout details" chevron onClick={() => router.push(`/history/${workout.id}`)} />
-          <IosRow label="All workouts" chevron onClick={() => router.push("/history")} />
-          <IosRow label="Start another workout" chevron onClick={() => router.push("/workout")} />
-        </IosGroup>
-
-        {clearedNotes.length > 0 && (
-          <IosCard>
-            <div className="text-xs text-muted-foreground uppercase tracking-wide">
-              Coach notes cleared
-            </div>
-            <div className="flex flex-col" style={{ gap: "6px", marginTop: "10px" }}>
-              {clearedNotes.map((note) => (
-                <div
-                  key={note.id}
-                  style={{ fontSize: "13px", color: "var(--ink-70)", lineHeight: 1.35 }}
-                >
-                  <span style={{ color: "var(--good-ink)" }}>Cleared:</span>{" "}
-                  {formatClearedNoteLine(note, clearedDisplayNames)}
-                </div>
-              ))}
-            </div>
-          </IosCard>
-        )}
-
-        <div className="space-y-3">
-          {summary.exerciseSummaries.map(
-            ({ exercise, volume, volumeDelta, bestSet, excluded, prBadges, isWarmup, baselineHasData }, idx) => {
-              const visibleBadges = isWarmup ? [] : prBadges.slice(0, 2)
-              const overflowCount = isWarmup ? 0 : Math.max(prBadges.length - visibleBadges.length, 0)
-              const delta =
-                baselineHasData && !isWarmup
-                  ? `${volumeDelta >= 0 ? "+" : ""}${Math.round(volumeDelta).toLocaleString()} lb`
-                  : null
-              const exerciseRating = rawWorkout?.exercises?.[idx]?.rating ?? null
-
-              const completedSets = exercise.sets.filter((s) => s.completed).length
-
-              return (
-                <IosCard key={exercise.id} style={isWarmup ? { opacity: 0.75 } : undefined}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div style={{ minWidth: 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/exercise/${encodeURIComponent(exercise.name)}`)}
-                        className="tap-target"
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          padding: 0,
-                          textAlign: "left",
-                          fontSize: "17px",
-                          fontWeight: 600,
-                          color: "#fff",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {exercise.name}
-                      </button>
-                      <p style={{ fontSize: "13px", color: "var(--ink-50)", marginTop: "2px" }}>
-                        {completedSets}/{exercise.sets.length} sets
-                        {exerciseRating
-                          ? exerciseRating === "thumbs_up"
-                            ? " · Felt good"
-                            : " · Felt rough"
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="text-right" style={{ flexShrink: 0 }}>
-                      <div
-                        style={{
-                          fontFamily: "var(--font-display)",
-                          fontSize: "20px",
-                          lineHeight: 1,
-                          color: "#fff",
-                        }}
-                      >
-                        {formatVolumeK(volume)}
-                      </div>
-                      {delta && (
-                        <div
-                          style={{
-                            fontSize: "11px",
-                            marginTop: "4px",
-                            color: volumeDelta > 0 ? "var(--good)" : "var(--ink-30)",
-                          }}
-                        >
-                          {delta}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2" style={{ marginTop: "10px" }}>
-                    {!isWarmup &&
-                      visibleBadges.map((badge) => (
-                        <AktIndicatorChip
-                          key={badge}
-                          indicatorId={`${workout.id}:${exercise.id}:${badge}`}
-                          tone="good"
-                          label={badge}
-                        />
-                      ))}
-                    {!isWarmup && overflowCount > 0 && (
-                      <AktIndicatorChip
-                        indicatorId={`${workout.id}:${exercise.id}:overflow`}
-                        tone="good"
-                        label={`+${overflowCount}`}
-                      />
-                    )}
-                    {excluded > 0 && (
-                      <span
-                        className="inline-flex items-center"
-                        style={{ gap: "5px", fontSize: "12px", color: "var(--warn-ink)" }}
-                      >
-                        <AlertTriangle size={13} strokeWidth={2} />
-                        {excluded} {plural(excluded, "set", "sets")} excluded
-                      </span>
-                    )}
-                    {isWarmup && (
-                      <span style={{ fontSize: "12px", color: "var(--ink-50)" }}>Warm-up</span>
-                    )}
-                  </div>
-
-                  {/* Set table: hairline-ruled, 15pt cells. */}
-                  <div style={{ marginTop: "14px" }}>
-                    <div
-                      className="flex items-center"
-                      style={{
-                        fontSize: "13px",
-                        color: "var(--ink-50)",
-                        paddingBottom: "6px",
-                        borderBottom: "0.5px solid var(--ios-hairline)",
-                      }}
-                    >
-                      <span style={{ flex: "1 1 auto" }}>Set</span>
-                      <span style={{ width: "88px", textAlign: "right" }}>Weight × Reps</span>
-                    </div>
-                    {exercise.sets
-                      .filter((s) => s.completed)
-                      .map((set, setIdx) => (
-                        <div
-                          key={setIdx}
-                          className="flex items-center"
-                          style={{
-                            fontSize: "15px",
-                            padding: "7px 0",
-                            borderBottom: "0.5px solid var(--ios-hairline)",
-                          }}
-                        >
-                          <span style={{ flex: "1 1 auto", color: "var(--ink-50)" }}>{setIdx + 1}</span>
-                          <span style={{ width: "88px", textAlign: "right", color: "#fff" }}>
-                            {set.weight ?? 0} × {set.reps ?? 0}
-                          </span>
-                        </div>
-                      ))}
-                    <div style={{ fontSize: "13px", color: "var(--ink-50)", paddingTop: "8px" }}>
-                      Best set: {bestSet ? `${bestSet.weight ?? 0} × ${bestSet.reps ?? 0}` : "—"}
-                    </div>
-                  </div>
-                </IosCard>
-              )
-            },
-          )}
-        </div>
-
-        <div
-          className="sticky bottom-0 backdrop-blur"
-          style={{
-            background: "rgba(0, 0, 0, 0.72)",
-            boxShadow: "0 -0.5px 0 var(--ios-hairline)",
-            padding: "12px 16px calc(12px + env(safe-area-inset-bottom, 0px))",
-          }}
-        >
-          <button type="button" className="ios-btn" data-tone="primary" onClick={() => router.push("/")}>
-            Done
-          </button>
-        </div>
-      </div>
-      </IosNavPage>
-    </div>
+      }}
+      onOpenExercise={(name) => router.push(`/exercise/${encodeURIComponent(name)}`)}
+      links={[
+        { label: "Workout details", onClick: () => router.push(`/history/${workout.id}`) },
+        { label: "All workouts", onClick: () => router.push("/history") },
+        { label: "Start another workout", onClick: () => router.push("/workout") },
+      ]}
+      onWhoop={() => router.push(`/workout-summary/transcribe?workoutId=${workout.id}`)}
+      onDone={() => router.push("/")}
+    />
   )
 }

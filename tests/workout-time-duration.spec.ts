@@ -51,10 +51,10 @@ test.describe("Workout summary – time and duration", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    // Duration label and formatted value
-    await expect(page.getByText("Duration")).toBeVisible()
+    // Label and formatted value
+    await expect(page.getByText("Time", { exact: true })).toBeVisible()
     await expect(page.getByText("45 min")).toBeVisible()
   })
 
@@ -74,9 +74,9 @@ test.describe("Workout summary – time and duration", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    await expect(page.getByText("Duration")).toBeVisible()
+    await expect(page.getByText("Time", { exact: true })).toBeVisible()
     await expect(page.getByText("30 min")).toBeVisible()
   })
 
@@ -98,13 +98,13 @@ test.describe("Workout summary – time and duration", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
     // Time range like "10:00 AM – 10:45 AM"
     await expect(page.locator("text=/\\d+:\\d{2}\\s*(AM|PM)\\s*–\\s*\\d+:\\d{2}\\s*(AM|PM)/")).toBeVisible()
   })
 
-  test("shows Workout date fallback when no timing data is present", async ({ page }) => {
+  test("shows just the date when no timing data is present", async ({ page }) => {
     const workout = {
       id: "summary-no-timing",
       name: "Core Day",
@@ -116,12 +116,13 @@ test.describe("Workout summary – time and duration", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    // Should NOT show Duration label
-    await expect(page.getByText("Duration")).not.toBeVisible()
-    // Should show "Workout date" fallback
-    await expect(page.getByText("Workout date")).toBeVisible()
+    // No time to show, so no row for it
+    await expect(page.getByText("Time", { exact: true })).not.toBeVisible()
+    // The date is still there, without hours
+    const today = new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    await expect(page.getByText(today, { exact: true })).toBeVisible()
   })
 
   test("shows duration with hours when workout was over 60 minutes", async ({ page }) => {
@@ -137,10 +138,10 @@ test.describe("Workout summary – time and duration", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    await expect(page.getByText("Duration")).toBeVisible()
-    await expect(page.getByText("1h 30m")).toBeVisible()
+    await expect(page.getByText("Time", { exact: true })).toBeVisible()
+    await expect(page.getByText("1 hr 30 min")).toBeVisible()
   })
 })
 
@@ -371,9 +372,9 @@ test.describe("Migration — backfill startedAt for old workouts", () => {
     await seedWorkouts(page, [workout])
 
     await page.goto(`/workout-summary?workoutId=${workout.id}`)
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    await expect(page.getByText("Duration")).toBeVisible()
+    await expect(page.getByText("Time", { exact: true })).toBeVisible()
     await expect(page.getByText("30 min")).toBeVisible()
     await expect(page.locator("text=/\\d+:\\d{2}\\s*(AM|PM)\\s*–\\s*\\d+:\\d{2}\\s*(AM|PM)/")).toBeVisible()
   })
@@ -480,12 +481,11 @@ test.describe("Session completion — timing saved correctly", () => {
 
     // Should navigate to workout summary
     await expect(page).toHaveURL(/workout-summary/, { timeout: 15000 })
-    await expect(page.locator(".ios-large-title")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-    // Duration should be shown (0 min is acceptable — session had no prior startedAt
-    // so both startedAt and endedAt are set to completion time → 0 min duration)
-    // What must NOT happen: "Workout date" fallback (means duration was lost entirely)
-    await expect(page.getByText("Workout date")).not.toBeVisible()
-    await expect(page.getByText("Duration")).toBeVisible()
+    // The session had no startedAt, so start and end are both the finish time.
+    // What must NOT happen: no time at all, which means it was lost entirely.
+    await expect(page.getByText("Under a minute")).toBeVisible()
+    await expect(page.getByText("Time", { exact: true })).toBeVisible()
   })
 })
