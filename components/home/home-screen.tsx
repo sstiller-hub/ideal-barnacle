@@ -63,7 +63,6 @@ export function HomeScreen({
   dateDetail,
   onDateTap,
   onToday,
-  flags,
   onHistory,
   onSettings,
   dial,
@@ -83,7 +82,6 @@ export function HomeScreen({
   onDateTap: () => void
   /** Present when another day is being looked at. */
   onToday?: () => void
-  flags: { count: number; urgent: boolean; label: string; onClick: () => void } | null
   onHistory: () => void
   onSettings: () => void
   /** The number in the middle of the day's dial. */
@@ -134,15 +132,6 @@ export function HomeScreen({
           <span style={{ display: "block", fontSize: 13, lineHeight: "18px", color: "var(--ink-50)" }}>{dateDetail}</span>
         </button>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-          {flags ? (
-            <button type="button" onClick={flags.onClick} aria-label={flags.label} className="cluster-pill" style={{ gap: 7, padding: "0 14px" }}>
-              <span
-                aria-hidden="true"
-                style={{ width: 8, height: 8, borderRadius: 4, background: flags.urgent ? "var(--flag)" : "var(--warn)" }}
-              />
-              {flags.count}
-            </button>
-          ) : null}
           {onToday ? (
             <button type="button" onClick={onToday} className="cluster-pill" aria-label="Back to today" style={{ padding: "0 14px" }}>
               Today

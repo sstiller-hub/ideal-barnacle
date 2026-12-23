@@ -1,8 +1,8 @@
 /**
  * Kova App — Workout Alerts Integration
  *
- * Drop this into your app's startup / home screen hook.
- * Queries unseen Tier 1 & 2 alerts and surfaces a banner.
+ * Queries unseen Tier 1 & 2 alerts for the workout summary. Home deliberately
+ * shows none: across every past workout they pile up into a number nobody acts on.
  */
 "use client"
 
@@ -23,7 +23,6 @@ export interface WorkoutAlert {
 /**
  * Fetch unseen Tier 1 + 2 alerts for the current user, optionally limited to
  * the ones raised by a single workout.
- * Call on app open / home screen mount.
  */
 export async function fetchUnseenAlerts(workoutId?: string): Promise<WorkoutAlert[]> {
   if (!supabase) return []
@@ -60,12 +59,12 @@ export async function markAlertsSeen(alertIds: string[]): Promise<void> {
 }
 
 /**
- * React hook — use in your home screen or workout summary screen. Pass a
+ * React hook for the workout summary screen. Pass a
  * workoutId to show only that workout's alerts (the summary screen), so a leg
  * day never lists a backlog of arm and shoulder flags from earlier sessions.
  *
  * Example usage:
- *   const { alerts, dismiss } = useWorkoutAlerts()
+ *   const { alerts, dismiss } = useWorkoutAlerts(workoutId)
  *   if (alerts.length > 0) <WorkoutAlertsBanner alerts={alerts} onDismiss={dismiss} />
  */
 export function useWorkoutAlerts(workoutId?: string | null) {

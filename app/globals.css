@@ -93,7 +93,7 @@
   --warn: rgba(251, 191, 36, 1);      /* amber-400 */
   --warn-tint: rgba(251, 191, 36, 0.10);
   --warn-ink: rgba(251, 191, 36, 0.70);
-  --flag: #EF4444;                    /* a flagged exercise that needs acting on */
+  --flag: #EF4444;                    /* something went wrong and needs you */
 
   /* Typography — font roles. All three are Google Sans Flex at different
      widths, loaded in layout.tsx: display is wide, label is condensed. */

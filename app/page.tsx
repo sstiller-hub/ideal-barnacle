@@ -74,8 +74,6 @@ import { targetForSet } from "@/lib/set-comparison"
 import { HomeScreen, type HomeFaceView, type HomeRow, type MonthDay } from "@/components/home/home-screen"
 import { PlanSheet } from "@/components/home/plan-sheet"
 import { plural } from "@/lib/utils"
-import { useWorkoutAlerts } from "@/hooks/useWorkoutAlerts"
-import WorkoutAlertsSheet from "@/components/workout-alerts-sheet"
 import { useDeloadWeek } from "@/hooks/useDeloadWeek"
 import { runExerciseRenameMigration } from "@/lib/exercise-rename-migration"
 
@@ -200,8 +198,6 @@ export default function Home() {
   const [lastWorkoutPrs, setLastWorkoutPrs] = useState<WorkoutPrEvent[]>([])
   const selectedDateRef = useRef(selectedDate)
   const userIdRef = useRef(userId)
-  const { alerts: workoutAlerts, dismiss: dismissWorkoutAlert } = useWorkoutAlerts()
-  const [showAlertsSheet, setShowAlertsSheet] = useState(false)
   const { isDeload, deloadEndsAt, lastCompletedDeloadEndsAt } = useDeloadWeek()
   const [showDeloadCompleteBanner, setShowDeloadCompleteBanner] = useState(false)
 
@@ -1644,12 +1640,6 @@ export default function Home() {
 
   return (
     <>
-      <WorkoutAlertsSheet
-        alerts={showAlertsSheet ? workoutAlerts : []}
-        onDismiss={dismissWorkoutAlert}
-        onClose={() => setShowAlertsSheet(false)}
-      />
-
       <HomeScreen
         face={face}
         onFaceChange={changeFace}
@@ -1658,16 +1648,6 @@ export default function Home() {
         dateDetail={Math.abs(dayOffset) <= 1 ? dateDetail : shortDate(selectedDate)}
         onDateTap={handleDevModeActivation}
         onToday={dayOffset === 0 ? undefined : () => handleSelectDate(new Date())}
-        flags={
-          workoutAlerts.length > 0
-            ? {
-                count: workoutAlerts.length,
-                urgent: workoutAlerts.some((alert) => alert.tier === 1),
-                label: `${workoutAlerts.length} flagged ${plural(workoutAlerts.length, "exercise", "exercises")}`,
-                onClick: () => setShowAlertsSheet(true),
-              }
-            : null
-        }
         onHistory={() => router.push("/history")}
         onSettings={() => router.push("/settings")}
         dial={dial}
