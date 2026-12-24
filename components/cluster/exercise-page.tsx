@@ -2,7 +2,7 @@
 
 import { memo, useMemo } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { Check, ThumbsDown, ThumbsUp } from "lucide-react"
+import { CheckIcon, FeltGoodIcon, FeltRoughIcon } from "@/components/icons"
 import { SPRINGS } from "@/lib/motion"
 import type { Box, ClusterLayout, ClusterPose, GaugePose } from "@/lib/cluster-layout"
 import { TITLE_HEIGHT } from "@/lib/cluster-layout"
@@ -228,7 +228,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
           {isDeload ? <span style={{ color: "var(--warn)" }}>Deload week · </span> : null}
           {isComplete ? (
             <span style={{ color: "#fff", fontWeight: 500 }}>
-              <Check
+              <CheckIcon
                 size={16}
                 strokeWidth={3}
                 aria-hidden="true"
@@ -457,7 +457,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                           boxShadow: set.completed ? "none" : "inset 0 0 0 1.5px var(--ink-50)",
                         }}
                       >
-                        {set.completed ? <Check size={16} strokeWidth={2.6} color="#000" /> : null}
+                        {set.completed ? <CheckIcon size={16} strokeWidth={2.6} color="#000" /> : null}
                       </span>
                     </button>
                     <div style={{ flex: 1, minWidth: 0, paddingLeft: 6 }}>
@@ -755,10 +755,10 @@ function RatingPrompt({
         ) : (
           <>
             <RateButton label="Rough" onClick={() => onRate(exerciseIndex, "thumbs_down")}>
-              <ThumbsDown size={20} strokeWidth={1.8} />
+              <FeltRoughIcon size={20} strokeWidth={1.8} />
             </RateButton>
             <RateButton label="Good" onClick={() => onRate(exerciseIndex, "thumbs_up")}>
-              <ThumbsUp size={20} strokeWidth={1.8} />
+              <FeltGoodIcon size={20} strokeWidth={1.8} />
             </RateButton>
           </>
         )}

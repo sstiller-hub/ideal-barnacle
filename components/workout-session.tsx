@@ -67,7 +67,7 @@ import {
   recordTransitionSample,
   savePendingTransition,
 } from "@/lib/exercise-transition-storage"
-import { ChevronLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 import { ReorderExercisesSheet } from "@/components/reorder-exercises-sheet"
 import { LANDSCAPE_MOBILE_QUERY } from "@/components/portrait-lock"
 import { SessionClock } from "@/components/ledger/session-clock"
@@ -2910,7 +2910,7 @@ export default function WorkoutSessionComponent({
             className="cluster-round"
             style={{ width: 44, height: 44 }}
           >
-            <ChevronLeft size={22} strokeWidth={2.2} />
+            <BackIcon size={22} strokeWidth={2.2} />
           </button>
           <button
             type="button"

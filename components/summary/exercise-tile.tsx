@@ -3,7 +3,7 @@
 import type React from "react"
 import { useId } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronDown } from "lucide-react"
+import { ExpandIcon } from "@/components/icons"
 import { FLAG_LABELS, type WorkoutAlert } from "@/hooks/useWorkoutAlerts"
 import { formatVolume } from "@/lib/home-faces"
 import { SPRINGS } from "@/lib/motion"
@@ -73,7 +73,7 @@ export function ExerciseTile({
           ) : null}
         </span>
         <motion.span aria-hidden="true" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={SPRINGS.snap} style={{ flexShrink: 0 }}>
-          <ChevronDown size={18} strokeWidth={2} color="var(--ink-50)" style={{ display: "block" }} />
+          <ExpandIcon size={18} strokeWidth={2} color="var(--ink-50)" style={{ display: "block" }} />
         </motion.span>
       </button>
 

@@ -70,7 +70,13 @@ Unchanged in spirit from Ledger, and stricter:
 - Touch targets are at least 44px, and up to 68px for the controls used mid-set (`--cluster-control`).
 - Shared shapes: `.cluster-round`, `.cluster-pill`, `.cluster-input`.
 
-## 5. The screens
+## 5. Icons
+
+- The set is Iconoir. Never use Google's icons (Material Icons or Material Symbols).
+- Import icons from `components/icons.tsx`, never from a library. They are named for their job (`BackIcon`, `HistoryIcon`), so the set can change in one file.
+- Line weight is 1.8 to 2.4, heavier for smaller or busier controls. The two layout icons in the workout toolbar are drawn by hand to match.
+
+## 6. The screens
 
 **Workout, Cluster.** Weight and reps are two gauges; two layouts rearrange them (both gauges, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
 

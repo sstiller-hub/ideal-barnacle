@@ -119,7 +119,7 @@ editing `emit.mjs` — it's the app contract surface.
   no props and renders its own annotated current/proposed/compact comparison in
   orange/green/purple — deliberately off-palette. Consider dropping it from the
   synced scope if the design agent starts imitating those colours.
-- The bundle inlines **54 npm packages** (Radix, recharts, lucide). A major bump
+- The bundle inlines **54 npm packages** (Radix, recharts, iconoir). A major bump
   in any of them changes the bundle wholesale.
 - **Styling drifts when unrelated app code changes.** `tw-input.css`'s `@source`
   directives scan all of `components/` and `app/`, so Tailwind's emitted utility

@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight } from "lucide-react"
+import { ForwardIcon } from "@/components/icons"
 import { plural } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -169,7 +169,7 @@ export default function HistoryPage() {
                           })()}
                         </p>
                       </div>
-                      <ChevronRight size={18} strokeWidth={2} className="ios-row__chevron" style={{ marginTop: "2px" }} />
+                      <ForwardIcon size={18} strokeWidth={2} className="ios-row__chevron" style={{ marginTop: "2px" }} />
                     </div>
 
                     <div className="grid grid-cols-3 gap-3 mb-3">

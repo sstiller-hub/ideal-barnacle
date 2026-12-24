@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { ChevronRight } from "lucide-react"
+import { ForwardIcon } from "@/components/icons"
 
 /** Uppercase 13pt section header above a grouped list or card. */
 export function IosSectionHeader({ children }: { children: React.ReactNode }) {
@@ -74,7 +74,7 @@ export function IosRow({
       </span>
       {value ? <span className="ios-row__value">{value}</span> : null}
       {accessory}
-      {chevron ? <ChevronRight size={18} strokeWidth={2} className="ios-row__chevron" /> : null}
+      {chevron ? <ForwardIcon size={18} strokeWidth={2} className="ios-row__chevron" /> : null}
     </Tag>
   )
 }

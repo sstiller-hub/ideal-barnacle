@@ -3,6 +3,7 @@
 import type React from "react"
 import { useRef, useState } from "react"
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion"
+import { ExpandIcon } from "@/components/icons"
 import type { CoachNote, CoachNoteKind } from "@/lib/coach-notes"
 
 /** Past this much leftward travel, releasing dismisses instead of springing back. */
@@ -264,17 +265,15 @@ export function CoachNoteCard({
                 aria-hidden="true"
                 style={{
                   flexShrink: 0,
-                  fontFamily: "var(--font-label)",
-                  fontSize: "9px",
+                  alignSelf: "center",
                   color: "var(--ink-50)",
-                  lineHeight: 1,
                   transform: expanded ? "rotate(180deg)" : "none",
                   transition: prefersReducedMotion
                     ? "none"
                     : "transform var(--duration-fast) var(--ease-theatre)",
                 }}
               >
-                ▾
+                <ExpandIcon size={16} style={{ display: "block" }} />
               </span>
             )}
           </div>

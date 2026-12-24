@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { plural } from "@/lib/utils"
-import { Share } from "lucide-react"
+import { ShareIcon } from "@/components/icons"
 import { IosNavPage } from "@/components/ios/nav-bar"
 import { IosCard } from "@/components/ios/grouped"
 import { IosStat } from "@/components/ios/stat"
@@ -150,7 +150,7 @@ export default function WorkoutDetailPage() {
               }
             }}
           >
-            <Share size={22} strokeWidth={1.8} />
+            <ShareIcon size={22} strokeWidth={1.8} />
           </button>
         }
       >

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo, useEffect } from "react"
+import { CloseIcon } from "@/components/icons"
 import { buildSmoothPath } from "@/lib/smooth-path"
 
 function buildSegmentedLinePath(
@@ -406,10 +407,22 @@ export default function ExerciseHistoryPage() {
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedPoint(null)}
-                style={{ background: "none", border: "none", color: "var(--ink-50)", cursor: "pointer", fontSize: "16px", padding: "0 0 0 8px" }}
+                aria-label="Close"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--ink-50)",
+                  cursor: "pointer",
+                  width: 44,
+                  height: 44,
+                  margin: "-12px -12px 0 0",
+                  display: "grid",
+                  placeItems: "center",
+                }}
               >
-                ✕
+                <CloseIcon size={20} />
               </button>
             </div>
 

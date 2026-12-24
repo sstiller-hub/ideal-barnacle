@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useRef } from "react"
-import { Check, ChevronDown } from "lucide-react"
+import { CheckIcon, ExpandIcon } from "@/components/icons"
 import { motion } from "motion/react"
 import { SPRINGS } from "@/lib/motion"
 
@@ -123,7 +123,7 @@ export function IosPullDownChip<T extends string>({
           onClick={toggle}
         >
           {label}
-          <ChevronDown size={14} strokeWidth={2} />
+          <ExpandIcon size={14} strokeWidth={2} />
         </button>
       )}
 
@@ -154,7 +154,7 @@ export function IosPullDownChip<T extends string>({
                   </span>
                 ) : null}
               </span>
-              {option.value === value ? <Check size={18} strokeWidth={2.4} /> : null}
+              {option.value === value ? <CheckIcon size={18} strokeWidth={2.4} /> : null}
             </button>
           ))}
         </div>

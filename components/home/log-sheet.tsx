@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronRight } from "lucide-react"
+import { ForwardIcon } from "@/components/icons"
 import { Sheet, sheetPage } from "@/components/cluster/sheet"
 import { ExerciseTile, signedPounds } from "@/components/summary/exercise-tile"
 import { Fact } from "@/components/summary/fact"
@@ -169,7 +169,7 @@ function WeekPage({
                     </span>
                   ) : null}
                 </span>
-                <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" style={{ flexShrink: 0 }} />
+                <ForwardIcon size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" style={{ flexShrink: 0 }} />
               </button>
             </li>
           )

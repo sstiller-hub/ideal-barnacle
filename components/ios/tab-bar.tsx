@@ -2,16 +2,16 @@
 
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { Clock, House, Settings } from "lucide-react"
+import { HistoryIcon, HomeIcon, SettingsIcon } from "@/components/icons"
 import { motion } from "motion/react"
 import { SPRINGS } from "@/lib/motion"
 
 type TabId = "home" | "history" | "settings"
 
-const TABS: { id: TabId; href: string; label: string; Icon: typeof House }[] = [
-  { id: "home", href: "/", label: "Home", Icon: House },
-  { id: "history", href: "/history", label: "History", Icon: Clock },
-  { id: "settings", href: "/settings", label: "Settings", Icon: Settings },
+const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
+  { id: "home", href: "/", label: "Home", Icon: HomeIcon },
+  { id: "history", href: "/history", label: "History", Icon: HistoryIcon },
+  { id: "settings", href: "/settings", label: "Settings", Icon: SettingsIcon },
 ]
 
 // Each root mounts its own tab bar, so the previous selection has to outlive

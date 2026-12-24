@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { CloseIcon } from "@/components/icons"
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion"
 
 export type ProgramMessageTone = "warn" | "neutral"
@@ -146,7 +147,7 @@ export default function AktProgramMessageLine({
               flexShrink: 0,
             }}
           >
-            ×
+            <CloseIcon size={16} style={{ display: "block" }} />
           </button>
         )}
       </div>

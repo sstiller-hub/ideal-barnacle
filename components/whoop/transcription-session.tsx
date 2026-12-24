@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { BackIcon, ForwardIcon } from "@/components/icons"
 import type { CompletedWorkout } from "@/lib/workout-storage"
 import {
   buildTranscriptionPlan,
@@ -214,7 +214,7 @@ export default function TranscriptionSession({ workout, onClose }: Transcription
               cursor: safeIndex === 0 ? "default" : "pointer",
             }}
           >
-            <ChevronLeft size={18} strokeWidth={2} />
+            <BackIcon size={18} strokeWidth={2} />
           </button>
           <button
             type="button"
@@ -240,7 +240,7 @@ export default function TranscriptionSession({ workout, onClose }: Transcription
             }}
           >
             {isLast ? "Done" : "Next exercise"}
-            {!isLast && <ChevronRight size={16} strokeWidth={2} />}
+            {!isLast && <ForwardIcon size={16} strokeWidth={2} />}
           </button>
         </div>
       </div>

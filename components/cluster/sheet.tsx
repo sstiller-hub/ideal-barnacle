@@ -3,7 +3,7 @@
 import type React from "react"
 import { useLayoutEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { ChevronLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 import { useKeyboardInset } from "@/hooks/useKeyboardInset"
 import { SPRINGS } from "@/lib/motion"
 
@@ -108,7 +108,7 @@ export function Sheet({
                   className="cluster-round"
                   style={{ width: 44, height: 44, marginLeft: -4 }}
                 >
-                  <ChevronLeft size={22} strokeWidth={2} aria-hidden="true" />
+                  <BackIcon size={22} strokeWidth={2} aria-hidden="true" />
                 </button>
               ) : null}
               <h2 style={{ flex: 1, minWidth: 0, fontSize: 20, lineHeight: "26px", fontWeight: 500, letterSpacing: "-0.01em" }}>

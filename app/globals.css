@@ -964,6 +964,11 @@
   background: var(--ink-50);
 }
 
+/* A few icons fix a weight on one of their lines, so they came out uneven. */
+.akt-icon [stroke-width] {
+  stroke-width: inherit;
+}
+
 .cluster-round {
   display: grid;
   place-items: center;
