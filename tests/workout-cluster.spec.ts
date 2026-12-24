@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 
 // The workout cluster: two gauges set with − and +, one main button that is
-// always the next step, three layouts of the same parts, and a progress bar
+// always the next step, two layouts of the same parts, and a progress bar
 // for the whole workout.
 
 const routine = {
@@ -140,11 +140,9 @@ test("the plates for the next set stay up during rest, into the next exercise to
   await expect(action(page)).toHaveAccessibleName("Skip rest")
   await expectPlates("25 + 5 per side")
 
-  // In every layout.
-  for (const name of ["One large gauge", "Gauges and set list"]) {
-    await page.getByRole("button", { name }).click()
-    await expectPlates("25 + 5 per side")
-  }
+  // In both layouts.
+  await page.getByRole("button", { name: "Gauges and set list" }).click()
+  await expectPlates("25 + 5 per side")
 })
 
 test("a finished exercise is marked as the one on screen, says Done and lists its sets", async ({ page }) => {
@@ -234,7 +232,7 @@ test("a machine being calibrated shows every set and moves by 5", async ({ page 
   await expect.poll(async () => (await savedSets(page))[0][0]).toBe(before + 5)
 
   // Another layout can still be picked, for this exercise only.
-  await page.getByRole("button", { name: "One large gauge" }).click()
+  await page.getByRole("button", { name: "Both gauges" }).click()
   await expect(page.getByTestId("set-list")).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem("akt_cluster_layout_v1"))).toBeNull()
 })
@@ -285,7 +283,7 @@ test("logging with a value missing asks for it instead of logging", async ({ pag
   expect((await savedSets(page))[0][2]).toBe(false)
 })
 
-test("the three layouts keep the same set, and the choice is remembered", async ({ page }) => {
+test("the two layouts keep the same set, and the choice is remembered", async ({ page }) => {
   await start(page)
   await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
 
@@ -293,12 +291,18 @@ test("the three layouts keep the same set, and the choice is remembered", async 
   await expect(page.getByTestId("exercise-page").first().getByTestId("set-row")).toHaveCount(2)
   await expect(page.getByTestId("exercise-page").first().getByLabel("Weight, set 1")).toHaveValue("105")
 
-  await page.getByRole("button", { name: "One large gauge" }).click()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Gauges and set list" })).toHaveAttribute("aria-pressed", "true")
+
+  await page.getByRole("button", { name: "Both gauges" }).click()
   await expect(page.getByTestId("set-row")).toHaveCount(0)
   await expect(action(page)).toHaveAccessibleName("Log 105 × 8")
+})
 
-  await page.reload()
-  await expect(page.getByRole("button", { name: "One large gauge" })).toHaveAttribute("aria-pressed", "true")
+test("a saved layout that no longer exists opens as both gauges", async ({ page }) => {
+  await start(page, { layout: "focus" })
+  await expect(page.getByRole("group", { name: "Layout" }).getByRole("button")).toHaveCount(2)
+  await expect(page.getByRole("button", { name: "Both gauges" })).toHaveAttribute("aria-pressed", "true")
 })
 
 test("rest is adjusted with the same two buttons", async ({ page }) => {
@@ -327,7 +331,7 @@ test("an exercise is rated during the rest that follows it", async ({ page }) =>
   expect((await savedSession(page)).exercises[0].rating).toBe("thumbs_up")
 
   await rating.getByRole("button", { name: "Undo" }).click()
-  await expect(rating).toContainText("How did it feel?")
+  await expect(rating).toContainText("How was Overhand Row?")
 })
 
 test("the readout switches to time and volume so far", async ({ page }) => {
@@ -340,13 +344,14 @@ test("the readout switches to time and volume so far", async ({ page }) => {
 test.describe("fits the screen", () => {
   for (const [name, viewport] of Object.entries({
     phone: { width: 390, height: 844 },
+    "wide, short phone": { width: 461, height: 678 },
     "small Safari tab": { width: 375, height: 560 },
     "unfolded foldable": { width: 880, height: 780 },
   })) {
     test(name, async ({ page }) => {
       await page.setViewportSize(viewport)
       await start(page)
-      for (const layout of ["Both gauges", "One large gauge", "Gauges and set list"]) {
+      for (const layout of ["Both gauges", "Gauges and set list"]) {
         await page.getByRole("button", { name: layout }).click()
         await page.waitForTimeout(700)
         // Every dial's numerals and every control stay inside the pager's box.
@@ -384,7 +389,7 @@ test.describe("accessibility", () => {
     await page.getByRole("button", { name: "Exercise options" }).click()
     await check(page, "options")
     await page.getByRole("dialog").getByRole("button", { name: "Done" }).click()
-    await page.getByRole("button", { name: "One large gauge" }).click()
+    await page.getByRole("button", { name: "Both gauges" }).click()
     await action(page).click()
     await check(page, "rest")
   })

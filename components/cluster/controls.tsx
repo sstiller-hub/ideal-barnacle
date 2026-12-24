@@ -9,7 +9,6 @@ import { CLUSTER_LAYOUTS, type ClusterLayout } from "@/lib/cluster-layout"
 
 const LAYOUT_LABEL: Record<ClusterLayout, string> = {
   gauges: "Both gauges",
-  focus: "One large gauge",
   sets: "Gauges and set list",
 }
 
@@ -21,8 +20,6 @@ function LayoutIcon({ layout }: { layout: ClusterLayout }) {
           <circle cx="9.5" cy="9.5" r="7" />
           <circle cx="20" cy="18" r="4" />
         </>
-      ) : layout === "focus" ? (
-        <circle cx="13" cy="12" r="9.5" />
       ) : (
         <>
           <circle cx="8" cy="6" r="3.5" />
@@ -63,7 +60,7 @@ export function ClusterToolbar({
         style={{
           position: "relative",
           display: "flex",
-          width: 198,
+          width: 136,
           height: 52,
           padding: 4,
           borderRadius: 26,

@@ -4,7 +4,7 @@
 // carry the inputs and buttons that sit on top of them. Both read their
 // positions from here, so a tap always lands on the thing you can see.
 
-export const CLUSTER_LAYOUTS = ["gauges", "focus", "sets"] as const
+export const CLUSTER_LAYOUTS = ["gauges", "sets"] as const
 export type ClusterLayout = (typeof CLUSTER_LAYOUTS)[number]
 
 /** Centre of a gauge in the page, and its scale. A gauge is 2 × GAUGE_RADIUS wide at scale 1. */
@@ -36,110 +36,76 @@ type Canvas = {
   action: Box
 }
 
-// Drawn on fixed canvases, then scaled to fit. "Tall" is a phone, "short" a
-// small phone with browser bars on it, "wide" an unfolded foldable.
-const TALL: Record<"gauges" | "focus", { live: Canvas; rest: Canvas }> = {
-  gauges: {
-    live: {
-      w: 390, h: 440,
-      weight: { x: 150, y: 142, s: 1.16 },
-      reps: { x: 290, y: 343, s: 0.78 },
-      info: { x: 24, y: 298, w: 172 },
-      action: { x: 24, y: 384, w: 172 },
-    },
-    rest: {
-      w: 390, h: 440,
-      weight: { x: 304, y: 376, s: 0.56 },
-      reps: { x: 178, y: 160, s: 1.34 },
-      info: { x: 24, y: 318, w: 200 },
-      action: { x: 24, y: 384, w: 200 },
-    },
+type Phases = { live: Canvas; rest: Canvas }
+
+// Drawn on fixed canvases, then scaled to fit. "Tall" is an ordinary phone,
+// "mid" a phone wider for its height or one with a note above the dials,
+// "short" a small phone with browser bars on it, "wide" an unfolded foldable.
+const TALL: Phases = {
+  live: {
+    w: 390, h: 440,
+    weight: { x: 150, y: 142, s: 1.16 },
+    reps: { x: 290, y: 343, s: 0.78 },
+    info: { x: 24, y: 298, w: 172 },
+    action: { x: 24, y: 384, w: 172 },
   },
-  focus: {
-    live: {
-      w: 390, h: 466,
-      weight: { x: 195, y: 172, s: 1.4 },
-      reps: { x: 195, y: 408, s: 0.5 },
-      info: { x: 20, y: 366, w: 116 },
-      action: { x: 254, y: 374, w: 116 },
-    },
-    rest: {
-      w: 390, h: 466,
-      weight: { x: 195, y: 412, s: 0.42 },
-      reps: { x: 195, y: 172, s: 1.42 },
-      info: { x: 20, y: 358, w: 124 },
-      action: { x: 254, y: 374, w: 116 },
-    },
+  rest: {
+    w: 390, h: 440,
+    weight: { x: 304, y: 376, s: 0.56 },
+    reps: { x: 178, y: 160, s: 1.34 },
+    info: { x: 24, y: 318, w: 200 },
+    action: { x: 24, y: 384, w: 200 },
   },
 }
 
-const SHORT: typeof TALL = {
-  gauges: {
-    live: {
-      w: 390, h: 268,
-      weight: { x: 128, y: 116, s: 1 },
-      reps: { x: 312, y: 76, s: 0.6 },
-      info: { x: 256, y: 148, w: 128 },
-      action: { x: 256, y: 220, w: 128 },
-    },
-    rest: {
-      w: 390, h: 268,
-      weight: { x: 312, y: 76, s: 0.56 },
-      reps: { x: 128, y: 116, s: 1.02 },
-      info: { x: 256, y: 148, w: 128 },
-      action: { x: 256, y: 220, w: 128 },
-    },
+const MID: Phases = {
+  live: {
+    w: 390, h: 332,
+    weight: { x: 136, y: 124, s: 1.06 },
+    reps: { x: 313, y: 220, s: 0.67 },
+    info: { x: 24, y: 252, w: 190 },
+    action: { x: 244, y: 286, w: 130 },
   },
-  focus: {
-    live: {
-      w: 390, h: 268,
-      weight: { x: 138, y: 122, s: 1.08 },
-      reps: { x: 324, y: 62, s: 0.42 },
-      info: { x: 262, y: 126, w: 118 },
-      action: { x: 262, y: 206, w: 118 },
-    },
-    rest: {
-      w: 390, h: 268,
-      weight: { x: 324, y: 62, s: 0.42 },
-      reps: { x: 138, y: 122, s: 1.08 },
-      info: { x: 256, y: 126, w: 126 },
-      action: { x: 262, y: 206, w: 118 },
-    },
+  rest: {
+    w: 390, h: 332,
+    weight: { x: 316, y: 238, s: 0.6 },
+    reps: { x: 142, y: 124, s: 1.08 },
+    info: { x: 24, y: 252, w: 200 },
+    action: { x: 244, y: 286, w: 130 },
   },
 }
 
-const WIDE: typeof TALL = {
-  gauges: {
-    live: {
-      w: 660, h: 300,
-      weight: { x: 170, y: 150, s: 1.24 },
-      reps: { x: 400, y: 172, s: 0.86 },
-      info: { x: 512, y: 96, w: 140 },
-      action: { x: 512, y: 180, w: 140 },
-    },
-    rest: {
-      w: 660, h: 300,
-      weight: { x: 440, y: 186, s: 0.6 },
-      reps: { x: 230, y: 150, s: 1.3 },
-      info: { x: 512, y: 96, w: 140 },
-      action: { x: 512, y: 180, w: 140 },
-    },
+const SHORT: Phases = {
+  live: {
+    w: 390, h: 268,
+    weight: { x: 128, y: 116, s: 1 },
+    reps: { x: 312, y: 76, s: 0.6 },
+    info: { x: 256, y: 148, w: 128 },
+    action: { x: 256, y: 220, w: 128 },
   },
-  focus: {
-    live: {
-      w: 660, h: 300,
-      weight: { x: 330, y: 150, s: 1.3 },
-      reps: { x: 548, y: 190, s: 0.55 },
-      info: { x: 24, y: 96, w: 140 },
-      action: { x: 24, y: 180, w: 140 },
-    },
-    rest: {
-      w: 660, h: 300,
-      weight: { x: 548, y: 190, s: 0.5 },
-      reps: { x: 330, y: 150, s: 1.3 },
-      info: { x: 24, y: 96, w: 140 },
-      action: { x: 24, y: 180, w: 140 },
-    },
+  rest: {
+    w: 390, h: 268,
+    weight: { x: 312, y: 76, s: 0.56 },
+    reps: { x: 128, y: 116, s: 1.02 },
+    info: { x: 256, y: 148, w: 128 },
+    action: { x: 256, y: 220, w: 128 },
+  },
+}
+
+const WIDE: Phases = {
+  live: {
+    w: 660, h: 300,
+    weight: { x: 170, y: 150, s: 1.24 },
+    reps: { x: 400, y: 172, s: 0.86 },
+    info: { x: 512, y: 96, w: 140 },
+    action: { x: 512, y: 180, w: 140 },
+  },
+  rest: {
+    w: 660, h: 300,
+    weight: { x: 440, y: 186, s: 0.6 },
+    reps: { x: 230, y: 150, s: 1.3 },
+    info: { x: 512, y: 96, w: 140 },
+    action: { x: 512, y: 180, w: 140 },
   },
 }
 
@@ -163,6 +129,7 @@ export function clusterPose({
   width,
   height,
   rows = 0,
+  finished = false,
 }: {
   layout: ClusterLayout
   resting: boolean
@@ -171,6 +138,8 @@ export function clusterPose({
   height: number
   /** Rows the set list has to show. */
   rows?: number
+  /** Nothing left to dial in, so the dials can make more room for the list. */
+  finished?: boolean
 }): ClusterPose {
   const stage = Math.max(0, height - TITLE_HEIGHT)
   const wide = width >= 560 && width / Math.max(1, stage) > 1.2
@@ -183,7 +152,7 @@ export function clusterPose({
     const spare = stage - (rows * ROW.max + gaps)
     const scale = Math.min(
       paneWidth / SETS_STRIP.w,
-      wide ? stage / SETS_STRIP.h : clamp(Math.min(stage * 0.42, spare) / SETS_STRIP.h, 0.6, 1),
+      wide ? stage / SETS_STRIP.h : clamp(Math.min(stage * 0.42, spare) / SETS_STRIP.h, finished ? 0.5 : 0.6, 1),
       1.25,
     )
     const left = (paneWidth - SETS_STRIP.w * scale) / 2
@@ -206,7 +175,8 @@ export function clusterPose({
     }
   }
 
-  const canvas = (wide ? WIDE : stage < width * 0.85 ? SHORT : TALL)[layout][phase]
+  const tallness = stage / width
+  const canvas = (wide ? WIDE : tallness < 0.76 ? SHORT : tallness < 1 ? MID : TALL)[phase]
   const scale = Math.min(width / canvas.w, stage / canvas.h, 1.4)
   const left = (width - canvas.w * scale) / 2
   // Spare height first goes between the parts, so it doesn't pool above the

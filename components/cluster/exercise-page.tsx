@@ -9,7 +9,7 @@ import { TITLE_HEIGHT } from "@/lib/cluster-layout"
 import { compareSet, targetForSet, type LastSet } from "@/lib/set-comparison"
 import { dropWeightPlan, lighterSetTarget } from "@/lib/volume-target"
 import { isMissingReps, isMissingWeight, isSetIncomplete, REP_MAX } from "@/lib/set-validation"
-import { GYM_LABELS, otherGymReference } from "@/lib/gym"
+import { GYM_LABELS, otherGymReference, stripGymSuffix } from "@/lib/gym"
 import { formatWorkoutDate } from "@/lib/workout-date"
 import { haptic } from "@/lib/session-feedback"
 import { plural } from "@/lib/utils"
@@ -379,7 +379,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
             }}
           >
             {rating ? (
-              <div style={{ background: "var(--tile)", borderRadius: 22, padding: "9px 14px 9px 18px", flexShrink: 0 }}>
+              <div style={{ background: "var(--tile)", borderRadius: 22, padding: "0 10px 0 18px", flexShrink: 0, height: Math.max(46, pose.list.row), display: "grid", alignItems: "center" }}>
                 <RatingPrompt target={rating} onRate={rateExercise} named={rating.exerciseIndex !== exerciseIndex} inline />
               </div>
             ) : null}
@@ -700,6 +700,9 @@ function RatingPrompt({
   inline?: boolean
 }) {
   const { exerciseIndex, label, rating } = target
+  // Short, to share its line with the question.
+  const shortLabel = stripGymSuffix(label).replace(/ Machine$/, "")
+  const felt = rating === "thumbs_up" ? "Felt good" : "Felt rough"
   return (
     <div
       style={{
@@ -712,7 +715,7 @@ function RatingPrompt({
       data-testid="exercise-rating"
     >
       <div style={{ minWidth: 0 }}>
-        {named ? (
+        {named && inline ? (
           <div
             style={{
               fontSize: 13,
@@ -727,11 +730,26 @@ function RatingPrompt({
           </div>
         ) : null}
         {/* On one line: a second one pushes the buttons off the bottom. */}
-        <div style={{ fontSize: inline ? 17 : 16, lineHeight: "24px", fontWeight: 500, whiteSpace: "nowrap" }}>
-          {rating ? (rating === "thumbs_up" ? "Felt good" : "Felt rough") : "How did it feel?"}
+        <div
+          style={{
+            fontSize: inline ? 17 : 16,
+            lineHeight: "24px",
+            fontWeight: 500,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {named && !inline
+            ? rating
+              ? `${felt}: ${shortLabel}`
+              : `How was ${shortLabel}?`
+            : rating
+              ? felt
+              : "How did it feel?"}
         </div>
       </div>
-      <div style={{ display: "flex", gap: 8, marginTop: inline ? 0 : 8 }}>
+      <div style={{ display: "flex", gap: 8, marginTop: inline ? 0 : 6 }}>
         {rating ? (
           <QuietPill onClick={() => onRate(exerciseIndex, rating)}>Undo</QuietPill>
         ) : (

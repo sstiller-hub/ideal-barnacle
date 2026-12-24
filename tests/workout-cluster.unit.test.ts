@@ -8,6 +8,8 @@ import { calculatePlates, platesText } from "../lib/plate-math"
 const SCREENS = [
   [390, 520],
   [375, 330],
+  [377, 372],
+  [377, 425],
   [430, 640],
   [880, 470],
   [720, 560],
@@ -55,6 +57,17 @@ test("the set list fits every set on screen, down to a small phone", () => {
     assert.ok(list)
     assert.ok(list.row >= 44 && list.row <= 62)
     assert.ok(4 + rows * list.row + (rows - 1) * 8 <= list.h, `${rows} rows at ${width}×${height}`)
+  }
+})
+
+test("a phone wide for its height has no empty band above the toolbar", () => {
+  // With a note above the dials, and without one.
+  for (const height of [372, 425]) {
+    for (const resting of [false, true]) {
+      const { weight, reps } = clusterPose({ layout: "gauges", resting, width: 377, height })
+      const lowest = Math.max(...[weight, reps].map((dial) => dial.y + GAUGE_RADIUS * dial.s * 0.72))
+      assert.ok(height - lowest < 72, `${height} ${resting}: ${Math.round(height - lowest)}`)
+    }
   }
 })
 

@@ -72,12 +72,12 @@ Unchanged in spirit from Ledger, and stricter:
 
 ## 5. The screens
 
-**Workout, Cluster.** Weight and reps are two gauges; three layouts rearrange them (both gauges, one large gauge, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
+**Workout, Cluster.** Weight and reps are two gauges; two layouts rearrange them (both gauges, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
 
 How it fits together:
 
 - The gauges are drawn once, behind the exercise pager. Pages slide past and carry only the name, the inputs and the list, so the dials roll to new values instead of sliding away.
-- `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a short screen and an unfolded foldable.
+- `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a phone that is wide for its height, a short screen and an unfolded foldable. The owner's phone is 461 × 678 with 84 reserved down the right for status icons: check that size first.
 - The main button is always the next step: log, skip rest, next exercise, finish. It ignores taps for a moment after logging, because it changes meaning under the same thumb.
 - Set once, then left alone (equipment, seat, weight step, plate math, set count) lives in the options sheet, not on the screen.
 - Sheets use `components/cluster/sheet.tsx`. It grows and shrinks to fit, clears the keyboard, and stays inside the safe area on all four sides: some displays put the status icons down the right. Never open a sheet on top of a sheet; give the first one a second page with `onBack`, as equipment does.

@@ -2664,8 +2664,8 @@ export default function WorkoutSessionComponent({
 
   const listRows = (currentExercise?.sets?.length ?? 0) + (ratingIndex === -1 ? 0 : 1)
   const pose = useMemo(
-    () => (stageSize ? clusterPose({ layout: shownLayout, resting: isResting, rows: listRows, ...stageSize }) : null),
-    [shownLayout, isResting, listRows, stageSize],
+    () => (stageSize ? clusterPose({ layout: shownLayout, resting: isResting, rows: listRows, finished: isExerciseDone, ...stageSize }) : null),
+    [shownLayout, isResting, listRows, isExerciseDone, stageSize],
   )
 
   const nextIndexInOrder = currentExerciseIndex + 1 < exercises.length ? currentExerciseIndex + 1 : -1
