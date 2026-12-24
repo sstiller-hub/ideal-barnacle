@@ -27,6 +27,7 @@ export default function Template({ children }: { children: React.ReactNode }) {
         duration: 0.2,
         ease: [0.4, 0, 0.2, 1],
       }}
+      className="page-inset"
       style={{ height: "100%" }}
     >
       {children}

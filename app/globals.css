@@ -433,9 +433,33 @@
   /* The tab bar floats 36pt above the bottom inset and is 54pt tall; scroll
      containers reserve this much so content always clears it. */
   --ios-tabbar-clearance: 120px;
+  /* Some displays keep a strip down one side for the status icons. */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  /* From the middle of the screen to the middle of what is left. */
+  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
 }
 
 /* --- Large-title navigation ---------------------------------------------- */
+
+/* Every page stays clear of that strip. The rebuilt screens run to the edge and
+   hold their own content back, so they are left alone. */
+.page-inset {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.page-inset:has(.cluster-shell, .summary-screen) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Sonner sizes a phone's toasts from the left margin alone. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position] [data-sonner-toast] {
+    width: calc(100% - var(--mobile-offset-left) - var(--mobile-offset-right));
+  }
+}
 
 .ios-navbar {
   position: sticky;
@@ -597,6 +621,7 @@
 
 /* Inline text field / select that fills the trailing side of a row */
 .ios-input {
+  text-overflow: ellipsis;
   flex: 1 1 auto;
   min-width: 0;
   background: transparent;

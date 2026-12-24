@@ -70,6 +70,8 @@ Unchanged in spirit from Ledger, and stricter:
 - Touch targets are at least 44px, and up to 68px for the controls used mid-set (`--cluster-control`).
 - Shared shapes: `.cluster-round`, `.cluster-pill`, `.cluster-input`.
 
+- **Side strips.** Some displays keep the status icons in a strip down the right (`--safe-left`, `--safe-right`). `app/template.tsx` holds every page clear of it. A screen that runs to the edge opts out in `.page-inset` and holds back its own content. Anything `position: fixed` has to do it itself; centre it with `--safe-shift`.
+
 ## 5. Icons
 
 - The set is Iconoir. Never use Google's icons (Material Icons or Material Symbols).
