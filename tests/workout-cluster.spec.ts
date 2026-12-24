@@ -118,6 +118,35 @@ test("a double tap on Log does not also skip the rest it started", async ({ page
   expect(await savedSets(page)).toEqual([[100, 8, true], [100, 8, false], [60, 9, false]])
 })
 
+test("the plates for the next set stay up during rest, into the next exercise too", async ({ page }) => {
+  await start(page)
+  const plates = page.getByTestId("plates")
+  const expectPlates = async (text: string) => {
+    // The dials cross-fade them as they trade places.
+    await expect(plates).toHaveCount(1)
+    await expect(plates).toHaveText(text)
+    await expect(plates).toBeVisible()
+  }
+  await expectPlates("45 + 5 per side")
+  await action(page).click()
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  await expectPlates("45 + 5 per side")
+
+  // A different weight for the next set is a different load.
+  await pastTheBounce(page)
+  await action(page).click()
+  await action(page).click()
+  await expect(page.locator('[aria-current="step"]')).toHaveAccessibleName(/^Exercise 2 of 2/)
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  await expectPlates("25 + 5 per side")
+
+  // In every layout.
+  for (const name of ["One large gauge", "Gauges and set list"]) {
+    await page.getByRole("button", { name }).click()
+    await expectPlates("25 + 5 per side")
+  }
+})
+
 test("− and + set the chosen gauge: weight first, reps after tapping it", async ({ page }) => {
   await start(page)
   await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()

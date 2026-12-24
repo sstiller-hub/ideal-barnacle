@@ -197,9 +197,10 @@ export function Gauge({
           <motion.span
             key="plates"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1, scale: Math.min(1.25, labelScale) }}
+            animate={{ opacity: 1, scale: Math.min(1.6, Math.max(1, 1 / pose.s)) }}
             exit={{ opacity: 0 }}
             transition={SPRINGS.glide}
+            data-testid="plates"
             style={{
               position: "absolute",
               left: -90,
