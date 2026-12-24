@@ -190,6 +190,8 @@ export default function TranscriptionSession({ workout, onClose }: Transcription
           background: "rgba(10, 10, 12, 0.94)",
           backdropFilter: "blur(8px)",
           borderTop: "1px solid var(--ink-06)",
+          paddingLeft: "var(--safe-left)",
+          paddingRight: "var(--safe-right)",
         }}
       >
         <div

@@ -65,7 +65,7 @@ export function IosTabBar({ active }: { active?: TabId }) {
       className="ios-glass fixed z-[90] flex"
       aria-label="Primary"
       style={{
-        left: "50%",
+        left: "calc(50% + var(--safe-shift))",
         bottom: "calc(36px + env(safe-area-inset-bottom, 0px))",
         transform: "translateX(-50%)",
         padding: "5px",
