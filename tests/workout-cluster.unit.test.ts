@@ -44,6 +44,29 @@ test("the two gauges never overlap, and rest makes the timer the larger one", ()
   }
 })
 
+test("the set list fits every set on screen, down to a small phone", () => {
+  for (const [width, height, rows] of [
+    [390, 520, 5],
+    [375, 375, 4],
+    [430, 640, 6],
+    [880, 470, 6],
+  ] as const) {
+    const { list } = clusterPose({ layout: "sets", resting: false, width, height, rows })
+    assert.ok(list)
+    assert.ok(list.row >= 44 && list.row <= 62)
+    assert.ok(4 + rows * list.row + (rows - 1) * 8 <= list.h, `${rows} rows at ${width}×${height}`)
+  }
+})
+
+test("a tall screen moves the dials apart instead of leaving the room at the bottom", () => {
+  const at = (height: number) => clusterPose({ layout: "gauges", resting: false, width: 390, height })
+  const snug = at(500)
+  const tall = at(560)
+  assert.equal(tall.weight.s, snug.weight.s)
+  assert.ok(tall.reps.y - tall.weight.y > snug.reps.y - snug.weight.y)
+  assert.ok(560 - tall.reps.y - (500 - snug.reps.y) < 25)
+})
+
 test("last time's weight sits at twelve o'clock", () => {
   assert.equal(weightScale(195, 200), 390)
   // Nothing to compare to: a round full scale with room above the weight.

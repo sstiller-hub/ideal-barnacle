@@ -84,6 +84,9 @@ How it fits together:
 - Standing reminders do not go on Home. They pushed the picture and the face switcher off short screens.
 - Nor does a count of flagged exercises. Flags show in the summary of the workout that raised them.
 - Plates are on whichever dial is big: the weight during a set, the timer during rest. Rest is when the bar gets loaded, so never hide them then.
+- The line under the progress bar is the exercise on screen, finished or not. The tall block is its next set. Never rely on the tall block alone: a finished exercise has none.
+- A finished exercise and one still being calibrated open on the set list, whatever layout is saved. A layout picked there lasts for that exercise only.
+- Every set should be on screen at once in the set list. The dials shrink, then the rows, before anything scrolls.
 - An exercise is rated during the rest after it, since the screen has already moved on.
 
 **Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.

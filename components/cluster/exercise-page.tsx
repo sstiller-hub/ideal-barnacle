@@ -43,6 +43,8 @@ type ClusterExercisePageProps = {
   lastSets: Array<LastSet | null>
   maxSetVolume: number
   weightStep: number
+  /** Still finding the right weight here, so nothing suggests a lighter one. */
+  isCalibrating: boolean
   ratingTarget: RatingTarget | null
   nextExercise: { index: number; label: string } | null
   handlers: SetFieldHandlers
@@ -79,6 +81,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
   lastSets,
   maxSetVolume,
   weightStep,
+  isCalibrating,
   ratingTarget,
   nextExercise,
   handlers,
@@ -120,7 +123,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
   const comparison = activeSet ? compareSet(activeSet, last, maxSetVolume) : null
 
   // Going lighter than last time: how many reps still out-lift it.
-  const canGoLighter = isCurrentExercise && !isComplete && activeSet && last
+  const canGoLighter = !isCalibrating && isCurrentExercise && !isComplete && activeSet && last
   const lighterTarget = canGoLighter
     ? lighterSetTarget(activeSet.weight, last, maxSetVolume, LIGHTER_SET_REP_CAP)
     : null
@@ -164,7 +167,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
     sets.length === 0
       ? "Skipped"
       : isComplete
-        ? `All ${sets.length} ${plural(sets.length, "set", "sets")} done`
+        ? `${sets.length} ${plural(sets.length, "set", "sets")}`
         : `Set ${activeIndex + 1} of ${sets.length}`,
     activeSet && !isComplete && target ? `target ${target} reps` : null,
     exercise.machineSettings?.seat ? `seat ${exercise.machineSettings.seat}` : null,
@@ -223,6 +226,18 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
           }}
         >
           {isDeload ? <span style={{ color: "var(--warn)" }}>Deload week · </span> : null}
+          {isComplete ? (
+            <span style={{ color: "#fff", fontWeight: 500 }}>
+              <Check
+                size={16}
+                strokeWidth={3}
+                aria-hidden="true"
+                style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }}
+              />
+              Done
+              <span style={{ color: "var(--ink-70)", fontWeight: 400 }}> · </span>
+            </span>
+          ) : null}
           {setLine}
         </p>
       </div>
@@ -364,7 +379,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
             }}
           >
             {rating ? (
-              <div style={{ background: "var(--tile)", borderRadius: 22, padding: "14px 18px", flexShrink: 0 }}>
+              <div style={{ background: "var(--tile)", borderRadius: 22, padding: "9px 14px 9px 18px", flexShrink: 0 }}>
                 <RatingPrompt target={rating} onRate={rateExercise} named={rating.exerciseIndex !== exerciseIndex} inline />
               </div>
             ) : null}
@@ -405,7 +420,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                     transition: "box-shadow var(--duration-base)",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", height: 62, padding: "0 14px 0 8px" }}>
+                  <div style={{ display: "flex", alignItems: "center", height: pose.list?.row ?? 62, padding: "0 14px 0 8px" }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -467,6 +482,13 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                                   ? `, ${lighterTarget.repsForPr} for a best`
                                   : ""
                               }`}
+                        </div>
+                      ) : isCurrentSet && otherGymRef ? (
+                        <div
+                          data-testid="other-gym-reference"
+                          style={{ fontSize: 13, lineHeight: "17px", color: "var(--ink-50)", whiteSpace: "nowrap" }}
+                        >
+                          {GYM_LABELS[otherGymRef.gym].name} {otherGymRef.weight} × {otherGymRef.reps}
                         </div>
                       ) : null}
                     </div>
@@ -704,7 +726,8 @@ function RatingPrompt({
             {label}
           </div>
         ) : null}
-        <div style={{ fontSize: 17, lineHeight: "24px", fontWeight: 500 }}>
+        {/* On one line: a second one pushes the buttons off the bottom. */}
+        <div style={{ fontSize: inline ? 17 : 16, lineHeight: "24px", fontWeight: 500, whiteSpace: "nowrap" }}>
           {rating ? (rating === "thumbs_up" ? "Felt good" : "Felt rough") : "How did it feel?"}
         </div>
       </div>
@@ -733,7 +756,7 @@ function RateButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       aria-label={`Felt ${label.toLowerCase()}`}
       className="cluster-round"
-      style={{ width: 52, height: 52 }}
+      style={{ width: 44, height: 44 }}
     >
       {children}
     </button>

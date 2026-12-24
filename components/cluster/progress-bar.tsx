@@ -12,7 +12,8 @@ export type ProgressExercise = {
 
 /**
  * The whole workout, one block per set, grouped by exercise. Each group is
- * also the way to jump to that exercise.
+ * also the way to jump to that exercise. The line underneath is the exercise on
+ * screen, finished or not; the tall block is its next set.
  */
 export function WorkoutProgressBar({
   exercises,
@@ -40,6 +41,7 @@ export function WorkoutProgressBar({
             aria-current={index === currentIndex ? "step" : undefined}
             style={{
               // A skipped exercise keeps a sliver, so it can still be reached.
+              position: "relative",
               flex: `${Math.max(total, 0.8)} 1 0`,
               minWidth: 0,
               display: "flex",
@@ -51,6 +53,22 @@ export function WorkoutProgressBar({
               touchAction: "manipulation",
             }}
           >
+            {index === currentIndex ? (
+              <motion.span
+                layoutId="workout-progress-here"
+                data-testid="workout-progress-here"
+                transition={SPRINGS.glide}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  bottom: 4,
+                  height: 3,
+                  borderRadius: 2,
+                  background: "#fff",
+                }}
+              />
+            ) : null}
             {total === 0 ? <span className="cluster-block" style={{ opacity: 0.5 }} /> : null}
             {exercise.sets.map((set) => (
               <motion.span

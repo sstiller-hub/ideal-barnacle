@@ -19,7 +19,8 @@ export type ClusterPose = {
   info: Box | null
   /** The "go lighter" shortcut. */
   action: Box | null
-  list: (Box & { h: number }) | null
+  /** `row` is how tall each set can be for all of them to fit, if they can. */
+  list: (Box & { h: number; row: number }) | null
 }
 
 export const GAUGE_RADIUS = 112
@@ -148,6 +149,12 @@ const SETS_STRIP = {
   rest: { weight: { x: 284, y: 88, s: 0.58 }, reps: { x: 112, y: 88, s: 0.78 } },
 }
 
+// Padding is the list's own above the first row, and a little air under the last.
+const ROW = { max: 62, min: 44, gap: 8, padding: 10 }
+
+/** How far the dials may move apart to use up a tall screen. */
+const MAX_STRETCH = 1.16
+
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
 export function clusterPose({
@@ -155,12 +162,15 @@ export function clusterPose({
   resting,
   width,
   height,
+  rows = 0,
 }: {
   layout: ClusterLayout
   resting: boolean
   /** Size of one exercise page. */
   width: number
   height: number
+  /** Rows the set list has to show. */
+  rows?: number
 }): ClusterPose {
   const stage = Math.max(0, height - TITLE_HEIGHT)
   const wide = width >= 560 && width / Math.max(1, stage) > 1.2
@@ -168,15 +178,19 @@ export function clusterPose({
 
   if (layout === "sets") {
     const paneWidth = wide ? width * 0.46 : width
+    const gaps = ROW.padding + Math.max(0, rows - 1) * ROW.gap
+    // The dials give way so that every set is on screen at once.
+    const spare = stage - (rows * ROW.max + gaps)
     const scale = Math.min(
       paneWidth / SETS_STRIP.w,
-      wide ? stage / SETS_STRIP.h : clamp((stage * 0.42) / SETS_STRIP.h, 0.6, 1),
+      wide ? stage / SETS_STRIP.h : clamp(Math.min(stage * 0.42, spare) / SETS_STRIP.h, 0.6, 1),
       1.25,
     )
     const left = (paneWidth - SETS_STRIP.w * scale) / 2
     const top = TITLE_HEIGHT + (wide ? (stage - SETS_STRIP.h * scale) / 2 : 0)
     const place = ({ x, y, s }: GaugePose): GaugePose => ({ x: left + x * scale, y: top + y * scale, s: s * scale })
     const listTop = wide ? TITLE_HEIGHT : top + SETS_STRIP.h * scale
+    const listHeight = Math.max(0, height - listTop)
     return {
       weight: place(SETS_STRIP[phase].weight),
       reps: place(SETS_STRIP[phase].reps),
@@ -186,7 +200,8 @@ export function clusterPose({
         x: wide ? paneWidth : 0,
         y: listTop,
         w: wide ? width - paneWidth : width,
-        h: Math.max(0, height - listTop),
+        h: listHeight,
+        row: rows ? clamp(Math.floor((listHeight - gaps) / rows), ROW.min, ROW.max) : ROW.max,
       },
     }
   }
@@ -194,10 +209,18 @@ export function clusterPose({
   const canvas = (wide ? WIDE : stage < width * 0.85 ? SHORT : TALL)[layout][phase]
   const scale = Math.min(width / canvas.w, stage / canvas.h, 1.4)
   const left = (width - canvas.w * scale) / 2
-  // Spare height goes mostly below, so the big reading stays near the title.
-  const top = TITLE_HEIGHT + (stage - canvas.h * scale) * 0.4
-  const place = ({ x, y, s }: GaugePose): GaugePose => ({ x: left + x * scale, y: top + y * scale, s: s * scale })
-  const box = ({ x, y, w }: Box): Box => ({ x: left + x * scale, y: top + y * scale, w: w * scale })
+  // Spare height first goes between the parts, so it doesn't pool above the
+  // toolbar. What is left goes mostly below: the big reading stays near the title.
+  const stretch = clamp(stage / (canvas.h * scale), 1, MAX_STRETCH)
+  const top = TITLE_HEIGHT + (stage - canvas.h * scale * stretch) * 0.4
+  const down = (y: number) => top + y * scale * stretch
+  const place = ({ x, y, s }: GaugePose): GaugePose => ({ x: left + x * scale, y: down(y), s: s * scale })
+  const box = ({ x, y, w }: Box): Box => {
+    // Text on the left edge lines up with the title, however narrow the dials get.
+    const atEdge = !wide && x <= 24
+    const start = atEdge ? 24 : left + x * scale
+    return { x: start, y: down(y), w: left + (x + w) * scale - start }
+  }
   return {
     weight: place(canvas.weight),
     reps: place(canvas.reps),

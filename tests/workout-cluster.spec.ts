@@ -147,6 +147,98 @@ test("the plates for the next set stay up during rest, into the next exercise to
   }
 })
 
+test("a finished exercise is marked as the one on screen, says Done and lists its sets", async ({ page }) => {
+  await start(page)
+  const group = (index: number) => page.getByRole("button", { name: new RegExp(`^Exercise ${index} of 2`) })
+  const here = "workout-progress-here"
+  // Finishing an exercise moves on; its list must not flash up on the way out.
+  await page.evaluate(() => {
+    const seen = () => {
+      if (document.querySelector('[data-testid="set-list"]')) document.documentElement.dataset.listSeen = "1"
+    }
+    new MutationObserver(seen).observe(document.body, { childList: true, subtree: true })
+  })
+  await expect(group(1).getByTestId(here)).toBeVisible()
+  for (let tap = 0; tap < 3; tap += 1) {
+    await action(page).click()
+    await pastTheBounce(page)
+  }
+  await expect(group(2).getByTestId(here)).toBeVisible()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.dataset.listSeen)).toBeUndefined()
+
+  await group(1).click()
+  await expect(page.getByTestId(here)).toHaveCount(1)
+  await expect(group(1).getByTestId(here)).toBeVisible()
+  const finished = page.getByTestId("exercise-page").first()
+  await expect(finished.getByTestId("set-line")).toHaveText("Done · 2 sets")
+  await expect(finished.getByTestId("set-row")).toHaveCount(2)
+  // Correcting a set keeps the list where it is.
+  await finished.getByRole("button", { name: "Mark Set Incomplete" }).first().click()
+  await expect(finished.getByRole("button", { name: "Complete Set" })).toBeVisible()
+  await expect(finished.getByTestId("set-row")).toHaveCount(2)
+  await finished.getByRole("button", { name: "Complete Set" }).click()
+
+  // Opening the list here is not a choice of layout: the next exercise keeps its dials.
+  await group(2).click()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+})
+
+test("a machine being calibrated shows every set and moves by 5", async ({ page }) => {
+  const cape = "Overhand Row [Cape]"
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.route(/supabase\.co/, (route) => route.abort())
+  await page.addInitScript(
+    ({ routineSeed, pastSeed, cape }) => {
+      if (localStorage.getItem("cluster-seeded")) return
+      localStorage.clear()
+      localStorage.setItem("cluster-seeded", "1")
+      const [row, bench] = routineSeed.exercises
+      localStorage.setItem(
+        "workout_routines_v2",
+        JSON.stringify([{ ...routineSeed, exercises: [{ ...row, targetSets: 4 }, bench] }]),
+      )
+      // One session, worked up in tens: not proof that the machine only moves in tens.
+      const sets = [180, 190, 200, 210].map((weight, index) => ({ id: `c${index}`, weight, reps: 10, completed: true }))
+      const [first] = pastSeed.exercises
+      localStorage.setItem(
+        "workout_history",
+        JSON.stringify([{ ...pastSeed, exercises: [{ ...first, name: cape, targetSets: 4, sets }] }]),
+      )
+      localStorage.setItem(
+        "akt_cape_context_v1",
+        JSON.stringify({
+          variants: [
+            {
+              movement: "overhand row",
+              machine_name: "Overhand Row Machine",
+              shares_history: false,
+              calibration_status: "needs_calibration",
+              notes: null,
+            },
+          ],
+          calibration: [{ movement: "overhand row", cape_sessions: 1, ratio: 0.53 }],
+        }),
+      )
+    },
+    { routineSeed: routine, pastSeed: pastWorkout, cape },
+  )
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=bodystrong`)
+  await expect(page.getByRole("heading", { name: cape })).toBeVisible()
+
+  const rows = page.getByTestId("exercise-page").first().getByTestId("set-row")
+  await expect(rows).toHaveCount(4)
+  for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
+  const before = Number((await savedSets(page))[0][0])
+  await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
+  await expect.poll(async () => (await savedSets(page))[0][0]).toBe(before + 5)
+
+  // Another layout can still be picked, for this exercise only.
+  await page.getByRole("button", { name: "One large gauge" }).click()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem("akt_cluster_layout_v1"))).toBeNull()
+})
+
 test("− and + set the chosen gauge: weight first, reps after tapping it", async ({ page }) => {
   await start(page)
   await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
