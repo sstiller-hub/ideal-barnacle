@@ -316,22 +316,18 @@ test("rest is adjusted with the same two buttons", async ({ page }) => {
   await expect(page.getByRole("timer")).toHaveText(/^1:[23]\d$/)
 })
 
-test("an exercise is rated during the rest that follows it", async ({ page }) => {
+test("the rest after an exercise is about the next one, with nothing to answer", async ({ page }) => {
   await start(page)
   await action(page).click()
-  await expect(page.getByTestId("exercise-rating")).toHaveCount(0)
   await pastTheBounce(page)
   await action(page).click()
   await action(page).click()
-
-  const rating = page.getByTestId("exercise-rating")
-  await expect(rating).toContainText("Overhand Row")
-  await rating.getByRole("button", { name: "Felt good" }).click()
-  await expect(rating).toContainText("Felt good")
-  expect((await savedSession(page)).exercises[0].rating).toBe("thumbs_up")
-
-  await rating.getByRole("button", { name: "Undo" }).click()
-  await expect(rating).toContainText("How was Overhand Row?")
+  await expect(page.locator('[aria-current="step"]')).toHaveAccessibleName(/^Exercise 2 of 2/)
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  const next = page.getByTestId("exercise-page").nth(1)
+  await expect(next).toContainText("Up next, set 1")
+  await expect(next).toContainText("60 × 9")
+  await expect(page.getByRole("button", { name: /felt/i })).toHaveCount(0)
 })
 
 test("the readout switches to time and volume so far", async ({ page }) => {

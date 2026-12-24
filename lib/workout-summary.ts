@@ -6,7 +6,7 @@ import { isWarmupExercise } from "./exercise-heuristics"
 import { lastSameWorkout, lastTimeFor, workoutsBefore } from "./last-time"
 import { compareSet, type LastSet } from "./set-comparison"
 import { isSetEligibleForStats, isValidNumber } from "./set-validation"
-import { normalizeExerciseName, type CompletedWorkout, type ExerciseRating, type WorkoutSet } from "./workout-storage"
+import { normalizeExerciseName, type CompletedWorkout, type WorkoutSet } from "./workout-storage"
 
 export type SummarySet = {
   weight: number
@@ -25,7 +25,6 @@ export type SummaryExercise = {
   key: string
   name: string
   isWarmup: boolean
-  rating: ExerciseRating
   sets: SummarySet[]
   best: { weight: number; reps: number } | null
   volume: number
@@ -95,7 +94,6 @@ export function summariseWorkout(
       key: `${exercise.id ?? exercise.name}-${index}`,
       name: exercise.name,
       isWarmup,
-      rating: exercise.rating ?? null,
       sets: logged.map((set, setIndex) => {
         const isCounted = isSetEligibleForStats(set)
         const before = previousSets[setIndex] ?? previousSets.at(-1)

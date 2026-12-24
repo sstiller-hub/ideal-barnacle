@@ -4,8 +4,8 @@ import { ForwardIcon } from "@/components/icons"
 import { plural } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { useState, useEffect, useMemo } from "react"
-import { getWorkoutHistory, deleteWorkout, normalizeExerciseName, type CompletedWorkout } from "@/lib/workout-storage"
+import { useState, useEffect } from "react"
+import { getWorkoutHistory, deleteWorkout, type CompletedWorkout } from "@/lib/workout-storage"
 import { IosTabBar } from "@/components/ios/tab-bar"
 import { IosLargeTitleHeader } from "@/components/ios/nav-bar"
 import { IosCard, IosSectionHeader } from "@/components/ios/grouped"
@@ -21,29 +21,6 @@ export default function HistoryPage() {
     setWorkouts(history)
     setLoading(false)
   }, [])
-
-  const ratingSummary = useMemo(() => {
-    const byExercise = new Map<string, { name: string; good: number; rough: number }>()
-    workouts.forEach((workout) => {
-      workout.exercises.forEach((exercise) => {
-        if (exercise.rating !== "thumbs_up" && exercise.rating !== "thumbs_down") return
-        const key = normalizeExerciseName(exercise.name)
-        const entry = byExercise.get(key) ?? { name: exercise.name, good: 0, rough: 0 }
-        if (exercise.rating === "thumbs_up") entry.good += 1
-        else entry.rough += 1
-        byExercise.set(key, entry)
-      })
-    })
-    const all = Array.from(byExercise.values()).map((entry) => {
-      const total = entry.good + entry.rough
-      return { ...entry, total, pctGood: Math.round((entry.good / total) * 100) }
-    })
-    const rough = all
-      .filter((entry) => entry.total >= 2 && entry.pctGood <= 50)
-      .sort((a, b) => a.pctGood - b.pctGood || b.rough - a.rough)
-      .slice(0, 5)
-    return { hasAny: all.length > 0, rough }
-  }, [workouts])
 
   const handleDelete = (workoutId: string) => {
     if (!confirm("Delete this workout? This cannot be undone.")) return
@@ -102,41 +79,6 @@ export default function HistoryPage() {
         </IosCard>
       ) : (
         <>
-          {ratingSummary.hasAny && (
-            <>
-              <IosSectionHeader>Felt ratings</IosSectionHeader>
-              <IosCard>
-                {ratingSummary.rough.length > 0 ? (
-                  <>
-                    <p style={{ fontSize: "13px", color: "var(--ink-50)", marginBottom: "12px" }}>
-                      Exercises that tend to feel rough
-                    </p>
-                    <div className="space-y-3">
-                      {ratingSummary.rough.map((entry) => (
-                        <div key={entry.name}>
-                          <div className="flex items-center justify-between mb-1">
-                            <span style={{ fontSize: "15px", color: "#fff" }}>{entry.name}</span>
-                            <span style={{ fontSize: "13px", color: "var(--ink-50)" }}>
-                              {entry.pctGood}% good · {entry.rough} rough of {entry.total}
-                            </span>
-                          </div>
-                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                            <div className="bg-good-ink" style={{ width: `${entry.pctGood}%` }} />
-                            <div className="bg-warn-ink" style={{ width: `${100 - entry.pctGood}%` }} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p style={{ fontSize: "13px", color: "var(--ink-50)" }}>
-                    No exercises consistently feel rough — nice work.
-                  </p>
-                )}
-              </IosCard>
-            </>
-          )}
-
           {/* The count is context, not a stat — it belongs in the header. */}
           <IosSectionHeader>
             {workouts.length} {plural(workouts.length, "workout", "workouts")}

@@ -93,7 +93,7 @@ How it fits together:
 - The line under the progress bar is the exercise on screen, finished or not. The tall block is its next set. Never rely on the tall block alone: a finished exercise has none.
 - A finished exercise and one still being calibrated open on the set list, whatever layout is saved. A layout picked there lasts for that exercise only.
 - Every set should be on screen at once in the set list. The dials shrink, then the rows, before anything scrolls.
-- An exercise is rated during the rest after it, since the screen has already moved on.
+- Nothing asks how an exercise felt. Ratings were removed; old ones stay in the database, and the sync code still carries them so that a re-sync does not erase them.
 
 **Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.
 

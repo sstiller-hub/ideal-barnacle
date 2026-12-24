@@ -25,8 +25,6 @@ import {
   Settings,
   ShareIos,
   SmartphoneDevice,
-  ThumbsDown,
-  ThumbsUp,
   Trash,
   Upload,
   WarningCircle,
@@ -78,8 +76,6 @@ export const SettingsIcon = icon(Settings)
 export const OrderIcon = icon(NumberedListLeft)
 export const DragIcon = icon(Menu)
 export const OptionsIcon = icon(ControlSlider)
-export const FeltGoodIcon = icon(ThumbsUp)
-export const FeltRoughIcon = icon(ThumbsDown)
 
 export const SuccessIcon = icon(CheckCircle)
 export const ErrorIcon = icon(XmarkCircle)

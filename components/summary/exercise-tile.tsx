@@ -127,10 +127,7 @@ export function ExerciseTile({
                     ))}
                   </ol>
                 ) : null}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 8 }}>
-                  <span style={{ fontSize: 15, color: "var(--ink-70)" }}>
-                    {exercise.rating === "thumbs_up" ? "Felt good" : exercise.rating === "thumbs_down" ? "Felt rough" : ""}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginTop: 8 }}>
                   <button type="button" onClick={onOpenExercise} className="cluster-pill" aria-label={`${exercise.name} history`} style={{ background: "var(--ink-08)" }}>
                     History
                   </button>
