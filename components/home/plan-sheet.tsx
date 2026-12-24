@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight } from "lucide-react"
+import { ForwardIcon } from "@/components/icons"
 import { Sheet } from "@/components/cluster/sheet"
 
 export type PlanExercise = {
@@ -54,7 +54,7 @@ export function PlanSheet({
           <span>{lastTime.label}</span>
           <span style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-70)" }}>
             {lastTime.value}
-            <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" />
+            <ForwardIcon size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" />
           </span>
         </button>
       ) : null}

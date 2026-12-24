@@ -63,7 +63,8 @@ test("an exercise opens to its sets, one at a time", async ({ page }) => {
   await expect(row).toContainText("105 × 8")
   await expect(row).toContainText("Personal best")
   await expect(row).toContainText("was 100 × 8")
-  await expect(row).toContainText("Felt good")
+  // Logged back when exercises were rated: kept, but not shown.
+  await expect(row).not.toContainText("Felt good")
 
   await toggle(page, "Cable Curl").click()
   await expect(tile(page, "Cable Curl")).toContainText("was 30 × 11")

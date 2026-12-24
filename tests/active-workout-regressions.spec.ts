@@ -45,7 +45,7 @@ const buildHistory = (weight: number, reps: number, bestSet?: { weight: number; 
 // Opens on the set list by default, where every set's fields are on screen.
 const seedBaseStorage = (
   page: any,
-  options?: { history?: any[]; session?: any; layout?: "gauges" | "focus" | "sets" },
+  options?: { history?: any[]; session?: any; layout?: "gauges" | "sets" },
 ) =>
   page.addInitScript(
     ({

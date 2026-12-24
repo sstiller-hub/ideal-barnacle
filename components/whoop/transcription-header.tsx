@@ -1,4 +1,4 @@
-import { X } from "lucide-react"
+import { CloseIcon } from "@/components/icons"
 
 type TranscriptionHeaderProps = {
   workoutName: string
@@ -61,7 +61,7 @@ export default function TranscriptionHeader({
             style={{ background: "transparent", border: "none", padding: "4px", cursor: "pointer" }}
             aria-label="Close Whoop transcription"
           >
-            <X size={16} strokeWidth={2} />
+            <CloseIcon size={16} strokeWidth={2} />
           </button>
         </div>
       </div>

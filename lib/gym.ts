@@ -84,7 +84,8 @@ export type CapeContext = {
 
 const CACHE_KEY = "akt_cape_context_v1"
 
-function readCache(): CapeContext | null {
+/** The last good copy of the Cape context, for screens that can't wait on the network. */
+export function readCapeCache(): CapeContext | null {
   if (typeof window === "undefined") return null
   try {
     const raw = localStorage.getItem(CACHE_KEY)
@@ -122,7 +123,7 @@ function toContext(variants: ExerciseVariant[], calibration: GymCalibration[]): 
  * last good copy in localStorage so a Cape session can start offline.
  */
 export async function fetchCapeContext(): Promise<CapeContext> {
-  const cached = readCache()
+  const cached = readCapeCache()
   if (!supabase) return cached ?? toContext([], [])
   try {
     const [variantsRes, calibrationRes] = await Promise.all([
@@ -185,6 +186,15 @@ export function buildCapeRoutine(routine: WorkoutRoutine, context: CapeContext):
   }
 }
 
+/** A Cape machine without enough sessions to trust its conversion yet. */
+export function isCalibrating(name: string, context: CapeContext | null): boolean {
+  if (!context || !isCapeName(name)) return false
+  const key = gymMovementKey(name)
+  if (!context.variants.has(key)) return false
+  const calibration = context.calibration.get(key)
+  return (calibration?.cape_sessions ?? 0) < CALIBRATION_SESSIONS || calibration?.ratio == null
+}
+
 /**
  * The in-workout card for a Cape machine: which machine to use, and either
  * calibration instructions or how its loads compare to SoWa. Shaped as a
@@ -198,7 +208,7 @@ export function capeNoteForExercise(name: string, context: CapeContext): CoachNo
   if (!variant) return null
   const calibration = context.calibration.get(key)
   const sessions = calibration?.cape_sessions ?? 0
-  const calibrated = sessions >= CALIBRATION_SESSIONS && calibration?.ratio != null
+  const calibrated = !isCalibrating(name, context)
   const machine = variant.machine_name ?? "Cape machine"
   const remaining = Math.max(1, CALIBRATION_SESSIONS - sessions)
 

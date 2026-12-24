@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Reorder, useDragControls } from "motion/react"
-import { Check, GripVertical } from "lucide-react"
+import { CheckIcon, DragIcon } from "@/components/icons"
 import { Sheet } from "@/components/cluster/sheet"
 import { IosSwitch } from "@/components/ios/controls"
 import { SPRINGS } from "@/lib/motion"
@@ -180,7 +180,7 @@ function ReorderRow({
         aria-hidden="true"
         style={{ display: "grid", placeItems: "center", width: 18, flexShrink: 0, fontSize: 15, color: isCurrent ? "#fff" : "var(--ink-50)" }}
       >
-        {isDone ? <Check size={18} strokeWidth={2.2} /> : position}
+        {isDone ? <CheckIcon size={18} strokeWidth={2.2} /> : position}
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 17, lineHeight: "22px", color: isDone ? "var(--ink-70)" : "#fff" }}>
@@ -214,7 +214,7 @@ function ReorderRow({
           cursor: "grab",
         }}
       >
-        <GripVertical size={22} strokeWidth={1.8} aria-hidden="true" />
+        <DragIcon size={22} strokeWidth={1.8} aria-hidden="true" />
       </button>
     </Reorder.Item>
   )

@@ -2,7 +2,7 @@
 
 import { memo, useMemo } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { Check, ThumbsDown, ThumbsUp } from "lucide-react"
+import { CheckIcon } from "@/components/icons"
 import { SPRINGS } from "@/lib/motion"
 import type { Box, ClusterLayout, ClusterPose, GaugePose } from "@/lib/cluster-layout"
 import { TITLE_HEIGHT } from "@/lib/cluster-layout"
@@ -20,10 +20,6 @@ import { SetField, type SetFieldHandlers, type SetFieldName } from "./set-field"
 // helper never asks for more than this.
 const LIGHTER_SET_REP_CAP = 20
 
-export type ExerciseRating = "thumbs_up" | "thumbs_down" | null
-
-/** The finished exercise waiting to be rated, which may be the one just left. */
-export type RatingTarget = { exerciseIndex: number; label: string; rating: ExerciseRating }
 
 type ClusterExercisePageProps = {
   exercise: any
@@ -43,11 +39,11 @@ type ClusterExercisePageProps = {
   lastSets: Array<LastSet | null>
   maxSetVolume: number
   weightStep: number
-  ratingTarget: RatingTarget | null
+  /** Still finding the right weight here, so nothing suggests a lighter one. */
+  isCalibrating: boolean
   nextExercise: { index: number; label: string } | null
   handlers: SetFieldHandlers
   onSelectExercise: (exerciseIndex: number) => void
-  rateExercise: (exerciseIndex: number, rating: ExerciseRating) => void
   endExerciseHere: (exerciseIndex: number) => void
   restoreTrimmedSets: (exerciseIndex: number) => void
   addSet: (exerciseIndex: number) => void
@@ -79,11 +75,10 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
   lastSets,
   maxSetVolume,
   weightStep,
-  ratingTarget,
+  isCalibrating,
   nextExercise,
   handlers,
   onSelectExercise,
-  rateExercise,
   endExerciseHere,
   restoreTrimmedSets,
   addSet,
@@ -120,7 +115,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
   const comparison = activeSet ? compareSet(activeSet, last, maxSetVolume) : null
 
   // Going lighter than last time: how many reps still out-lift it.
-  const canGoLighter = isCurrentExercise && !isComplete && activeSet && last
+  const canGoLighter = !isCalibrating && isCurrentExercise && !isComplete && activeSet && last
   const lighterTarget = canGoLighter
     ? lighterSetTarget(activeSet.weight, last, maxSetVolume, LIGHTER_SET_REP_CAP)
     : null
@@ -164,7 +159,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
     sets.length === 0
       ? "Skipped"
       : isComplete
-        ? `All ${sets.length} ${plural(sets.length, "set", "sets")} done`
+        ? `${sets.length} ${plural(sets.length, "set", "sets")}`
         : `Set ${activeIndex + 1} of ${sets.length}`,
     activeSet && !isComplete && target ? `target ${target} reps` : null,
     exercise.machineSettings?.seat ? `seat ${exercise.machineSettings.seat}` : null,
@@ -179,7 +174,6 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
       </QuietPill>
     ) : null
 
-  const rating = isCurrentExercise ? ratingTarget : null
 
   return (
     <section
@@ -223,6 +217,18 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
           }}
         >
           {isDeload ? <span style={{ color: "var(--warn)" }}>Deload week · </span> : null}
+          {isComplete ? (
+            <span style={{ color: "#fff", fontWeight: 500 }}>
+              <CheckIcon
+                size={16}
+                strokeWidth={3}
+                aria-hidden="true"
+                style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 5 }}
+              />
+              Done
+              <span style={{ color: "var(--ink-70)", fontWeight: 400 }}> · </span>
+            </span>
+          ) : null}
           {setLine}
         </p>
       </div>
@@ -289,8 +295,6 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
       <Placed box={pose.info}>
         {problem ? (
           <InfoLines label="Before you log" value={problem} valueSize={17} alert />
-        ) : rating ? (
-          <RatingPrompt target={rating} onRate={rateExercise} named={rating.exerciseIndex !== exerciseIndex} />
         ) : sets.length === 0 ? (
           <InfoLines
             label="Skipped"
@@ -330,7 +334,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
       </Placed>
 
       <Placed box={pose.action}>
-        {problem || rating ? null : (undoTrim ?? (isResting ? null : lighterAction))}
+        {problem ? null : (undoTrim ?? (isResting ? null : lighterAction))}
       </Placed>
 
       <AnimatePresence initial={false}>
@@ -363,12 +367,6 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
               gap: "8px",
             }}
           >
-            {rating ? (
-              <div style={{ background: "var(--tile)", borderRadius: 22, padding: "14px 18px", flexShrink: 0 }}>
-                <RatingPrompt target={rating} onRate={rateExercise} named={rating.exerciseIndex !== exerciseIndex} inline />
-              </div>
-            ) : null}
-
             {sets.map((set, setIndex) => {
               const isCurrentSet = isCurrentExercise && setIndex === firstOpenIndex
               const lastSet = lastSets[setIndex] ?? null
@@ -405,7 +403,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                     transition: "box-shadow var(--duration-base)",
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", height: 62, padding: "0 14px 0 8px" }}>
+                  <div style={{ display: "flex", alignItems: "center", height: pose.list?.row ?? 62, padding: "0 14px 0 8px" }}>
                     <button
                       type="button"
                       onClick={() => {
@@ -442,7 +440,7 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                           boxShadow: set.completed ? "none" : "inset 0 0 0 1.5px var(--ink-50)",
                         }}
                       >
-                        {set.completed ? <Check size={16} strokeWidth={2.6} color="#000" /> : null}
+                        {set.completed ? <CheckIcon size={16} strokeWidth={2.6} color="#000" /> : null}
                       </span>
                     </button>
                     <div style={{ flex: 1, minWidth: 0, paddingLeft: 6 }}>
@@ -467,6 +465,13 @@ export const ClusterExercisePage = memo(function ClusterExercisePage({
                                   ? `, ${lighterTarget.repsForPr} for a best`
                                   : ""
                               }`}
+                        </div>
+                      ) : isCurrentSet && otherGymRef ? (
+                        <div
+                          data-testid="other-gym-reference"
+                          style={{ fontSize: 13, lineHeight: "17px", color: "var(--ink-50)", whiteSpace: "nowrap" }}
+                        >
+                          {GYM_LABELS[otherGymRef.gym].name} {otherGymRef.weight} × {otherGymRef.reps}
                         </div>
                       ) : null}
                     </div>
@@ -662,81 +667,6 @@ function InfoLines({
         </div>
       ) : null}
     </div>
-  )
-}
-
-function RatingPrompt({
-  target,
-  onRate,
-  named,
-  inline = false,
-}: {
-  target: RatingTarget
-  onRate: (exerciseIndex: number, rating: ExerciseRating) => void
-  /** Says which exercise, when it is not the one on screen. */
-  named: boolean
-  inline?: boolean
-}) {
-  const { exerciseIndex, label, rating } = target
-  return (
-    <div
-      style={{
-        pointerEvents: "auto",
-        display: inline ? "flex" : "block",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 12,
-      }}
-      data-testid="exercise-rating"
-    >
-      <div style={{ minWidth: 0 }}>
-        {named ? (
-          <div
-            style={{
-              fontSize: 13,
-              lineHeight: "18px",
-              color: "var(--ink-50)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {label}
-          </div>
-        ) : null}
-        <div style={{ fontSize: 17, lineHeight: "24px", fontWeight: 500 }}>
-          {rating ? (rating === "thumbs_up" ? "Felt good" : "Felt rough") : "How did it feel?"}
-        </div>
-      </div>
-      <div style={{ display: "flex", gap: 8, marginTop: inline ? 0 : 8 }}>
-        {rating ? (
-          <QuietPill onClick={() => onRate(exerciseIndex, rating)}>Undo</QuietPill>
-        ) : (
-          <>
-            <RateButton label="Rough" onClick={() => onRate(exerciseIndex, "thumbs_down")}>
-              <ThumbsDown size={20} strokeWidth={1.8} />
-            </RateButton>
-            <RateButton label="Good" onClick={() => onRate(exerciseIndex, "thumbs_up")}>
-              <ThumbsUp size={20} strokeWidth={1.8} />
-            </RateButton>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function RateButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`Felt ${label.toLowerCase()}`}
-      className="cluster-round"
-      style={{ width: 52, height: 52 }}
-    >
-      {children}
-    </button>
   )
 }
 

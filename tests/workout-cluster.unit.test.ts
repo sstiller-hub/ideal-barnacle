@@ -8,6 +8,8 @@ import { calculatePlates, platesText } from "../lib/plate-math"
 const SCREENS = [
   [390, 520],
   [375, 330],
+  [377, 372],
+  [377, 425],
   [430, 640],
   [880, 470],
   [720, 560],
@@ -42,6 +44,40 @@ test("the two gauges never overlap, and rest makes the timer the larger one", ()
       }
     }
   }
+})
+
+test("the set list fits every set on screen, down to a small phone", () => {
+  for (const [width, height, rows] of [
+    [390, 520, 5],
+    [375, 375, 4],
+    [430, 640, 6],
+    [880, 470, 6],
+  ] as const) {
+    const { list } = clusterPose({ layout: "sets", resting: false, width, height, rows })
+    assert.ok(list)
+    assert.ok(list.row >= 44 && list.row <= 62)
+    assert.ok(4 + rows * list.row + (rows - 1) * 8 <= list.h, `${rows} rows at ${width}×${height}`)
+  }
+})
+
+test("a phone wide for its height has no empty band above the toolbar", () => {
+  // With a note above the dials, and without one.
+  for (const height of [372, 425]) {
+    for (const resting of [false, true]) {
+      const { weight, reps } = clusterPose({ layout: "gauges", resting, width: 377, height })
+      const lowest = Math.max(...[weight, reps].map((dial) => dial.y + GAUGE_RADIUS * dial.s * 0.72))
+      assert.ok(height - lowest < 72, `${height} ${resting}: ${Math.round(height - lowest)}`)
+    }
+  }
+})
+
+test("a tall screen moves the dials apart instead of leaving the room at the bottom", () => {
+  const at = (height: number) => clusterPose({ layout: "gauges", resting: false, width: 390, height })
+  const snug = at(500)
+  const tall = at(560)
+  assert.equal(tall.weight.s, snug.weight.s)
+  assert.ok(tall.reps.y - tall.weight.y > snug.reps.y - snug.weight.y)
+  assert.ok(560 - tall.reps.y - (500 - snug.reps.y) < 25)
 })
 
 test("last time's weight sits at twelve o'clock", () => {

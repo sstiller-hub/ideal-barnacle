@@ -3,13 +3,12 @@
 import type React from "react"
 import { useEffect, useRef } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ListOrdered, Minus, Plus, SlidersHorizontal } from "lucide-react"
+import { MinusIcon, OptionsIcon, OrderIcon, PlusIcon } from "@/components/icons"
 import { SPRINGS } from "@/lib/motion"
 import { CLUSTER_LAYOUTS, type ClusterLayout } from "@/lib/cluster-layout"
 
 const LAYOUT_LABEL: Record<ClusterLayout, string> = {
   gauges: "Both gauges",
-  focus: "One large gauge",
   sets: "Gauges and set list",
 }
 
@@ -21,8 +20,6 @@ function LayoutIcon({ layout }: { layout: ClusterLayout }) {
           <circle cx="9.5" cy="9.5" r="7" />
           <circle cx="20" cy="18" r="4" />
         </>
-      ) : layout === "focus" ? (
-        <circle cx="13" cy="12" r="9.5" />
       ) : (
         <>
           <circle cx="8" cy="6" r="3.5" />
@@ -52,7 +49,7 @@ export function ClusterToolbar({
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
       {onReorder ? (
         <button type="button" onClick={onReorder} aria-label="Reorder exercises" className="cluster-round">
-          <ListOrdered size={20} strokeWidth={1.8} />
+          <OrderIcon size={20} strokeWidth={1.8} />
         </button>
       ) : (
         <span style={{ width: 52 }} />
@@ -63,7 +60,7 @@ export function ClusterToolbar({
         style={{
           position: "relative",
           display: "flex",
-          width: 198,
+          width: 136,
           height: 52,
           padding: 4,
           borderRadius: 26,
@@ -110,7 +107,7 @@ export function ClusterToolbar({
         ))}
       </div>
       <button type="button" onClick={onOptions} aria-label="Exercise options" className="cluster-round">
-        <SlidersHorizontal size={20} strokeWidth={1.8} />
+        <OptionsIcon size={20} strokeWidth={1.8} />
       </button>
     </div>
   )
@@ -212,7 +209,7 @@ export function ClusterActions({
         disabled={!canDecrease}
         ariaLabel={isRest ? undefined : steps.decrease}
       >
-        {isRest ? steps.decrease : <Minus size={24} strokeWidth={2.2} />}
+        {isRest ? steps.decrease : <MinusIcon size={24} strokeWidth={2.2} />}
       </HoldButton>
       <button
         type="button"
@@ -251,7 +248,7 @@ export function ClusterActions({
         </AnimatePresence>
       </button>
       <HoldButton onStep={() => onStep(1)} disabled={!canIncrease} ariaLabel={isRest ? undefined : steps.increase}>
-        {isRest ? steps.increase : <Plus size={24} strokeWidth={2.2} />}
+        {isRest ? steps.increase : <PlusIcon size={24} strokeWidth={2.2} />}
       </HoldButton>
     </div>
   )

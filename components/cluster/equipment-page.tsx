@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { Camera } from "lucide-react"
+import { CameraIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { IosSegmentedControl } from "@/components/ios/controls"
 import { SPRINGS } from "@/lib/motion"
@@ -264,7 +264,7 @@ export function EquipmentPage({
             </>
           ) : (
             <button type="button" onClick={takePhoto} className="cluster-pill sheet-button" data-primary="true">
-              <Camera size={20} strokeWidth={1.8} aria-hidden="true" />
+              <CameraIcon size={20} strokeWidth={1.8} aria-hidden="true" />
               {current ? "Take a new photo" : "Take a photo"}
             </button>
           )}

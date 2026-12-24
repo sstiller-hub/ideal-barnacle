@@ -4,7 +4,7 @@ import type React from "react"
 
 import { useRouter } from "next/navigation"
 import { plural } from "@/lib/utils"
-import { Pencil, Plus, Trash2 } from "lucide-react"
+import { DeleteIcon, EditIcon, PlusIcon } from "@/components/icons"
 import { IosNavPage } from "@/components/ios/nav-bar"
 import { IosGroup, IosSectionFooter, IosSectionHeader } from "@/components/ios/grouped"
 import { useState, useEffect } from "react"
@@ -93,7 +93,7 @@ export default function WorkoutsPage() {
             aria-label="New routine"
             onClick={() => router.push("/workout/routine/create")}
           >
-            <Plus size={22} strokeWidth={2.2} />
+            <PlusIcon size={22} strokeWidth={2.2} />
           </button>
         }
       >
@@ -153,7 +153,7 @@ export default function WorkoutsPage() {
                       aria-label={`Edit ${routine.name}`}
                       onClick={() => router.push(`/workout/routine/edit?id=${routine.id}`)}
                     >
-                      <Pencil size={17} strokeWidth={1.8} />
+                      <EditIcon size={17} strokeWidth={1.8} />
                     </button>
                     <button
                       type="button"
@@ -162,7 +162,7 @@ export default function WorkoutsPage() {
                       aria-label={`Delete ${routine.name}`}
                       onClick={(e) => handleDeleteRoutine(routine.id, e)}
                     >
-                      <Trash2 size={17} strokeWidth={1.8} />
+                      <DeleteIcon size={17} strokeWidth={1.8} />
                     </button>
                   </div>
                 )

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy, Pencil } from "lucide-react"
+import { CheckIcon, CopyIcon, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { formatExerciseName } from "@/lib/format-exercise-name"
 import { formatExerciseAsText, type TranscriptionExercise } from "@/lib/whoop-transcription"
@@ -103,7 +103,7 @@ export default function ExercisePanel({
             >
               {exercise.whoopName ?? aktLabel}
             </span>
-            <Pencil size={12} strokeWidth={2} className="text-ink-50 shrink-0" />
+            <EditIcon size={12} strokeWidth={2} className="text-ink-50 shrink-0" />
           </button>
         )}
 
@@ -153,7 +153,7 @@ export default function ExercisePanel({
           textTransform: "uppercase",
         }}
       >
-        <Copy size={12} strokeWidth={2} />
+        <CopyIcon size={12} strokeWidth={2} />
         Copy this exercise
       </button>
 
@@ -170,7 +170,7 @@ export default function ExercisePanel({
             textTransform: "uppercase",
           }}
         >
-          <Check size={12} strokeWidth={2} />
+          <CheckIcon size={12} strokeWidth={2} />
           All sets entered
         </div>
       )}

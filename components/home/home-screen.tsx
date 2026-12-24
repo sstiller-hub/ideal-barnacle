@@ -3,7 +3,7 @@
 import type React from "react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { motion } from "motion/react"
-import { ChevronLeft, ChevronRight, Clock, Settings } from "lucide-react"
+import { BackIcon, ForwardIcon, HistoryIcon, SettingsIcon } from "@/components/icons"
 import { SPRINGS } from "@/lib/motion"
 import {
   HOME_FACES,
@@ -135,10 +135,10 @@ export function HomeScreen({
             </button>
           ) : null}
           <button type="button" onClick={onHistory} aria-label="History" className="cluster-round" style={{ width: 44, height: 44 }}>
-            <Clock size={20} strokeWidth={1.8} />
+            <HistoryIcon size={20} strokeWidth={1.8} />
           </button>
           <button type="button" onClick={onSettings} aria-label="Settings" className="cluster-round" style={{ width: 44, height: 44 }}>
-            <Settings size={20} strokeWidth={1.8} />
+            <SettingsIcon size={20} strokeWidth={1.8} />
           </button>
         </div>
       </header>
@@ -199,7 +199,7 @@ export function HomeScreen({
                 disabled={!view.stepper.onPrevious}
                 onClick={view.stepper.onPrevious}
               >
-                <ChevronLeft size={20} strokeWidth={2} />
+                <BackIcon size={20} strokeWidth={2} />
               </button>
               <button
                 type="button"
@@ -209,7 +209,7 @@ export function HomeScreen({
                 disabled={!view.stepper.onNext}
                 onClick={view.stepper.onNext}
               >
-                <ChevronRight size={20} strokeWidth={2} />
+                <ForwardIcon size={20} strokeWidth={2} />
               </button>
             </div>
           ) : null}
@@ -326,7 +326,7 @@ export function HomeScreen({
                     style={{ color: row.good ? "var(--good)" : "var(--ink-70)", whiteSpace: "nowrap" }}
                   />
                 ) : null}
-                {row.chevron ? <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" /> : null}
+                {row.chevron ? <ForwardIcon size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" /> : null}
               </span>
             </>
           )

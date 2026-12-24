@@ -70,21 +70,30 @@ Unchanged in spirit from Ledger, and stricter:
 - Touch targets are at least 44px, and up to 68px for the controls used mid-set (`--cluster-control`).
 - Shared shapes: `.cluster-round`, `.cluster-pill`, `.cluster-input`.
 
-## 5. The screens
+## 5. Icons
 
-**Workout, Cluster.** Weight and reps are two gauges; three layouts rearrange them (both gauges, one large gauge, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
+- The set is Iconoir. Never use Google's icons (Material Icons or Material Symbols).
+- Import icons from `components/icons.tsx`, never from a library. They are named for their job (`BackIcon`, `HistoryIcon`), so the set can change in one file.
+- Line weight is 1.8 to 2.4, heavier for smaller or busier controls. The two layout icons in the workout toolbar are drawn by hand to match.
+
+## 6. The screens
+
+**Workout, Cluster.** Weight and reps are two gauges; two layouts rearrange them (both gauges, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
 
 How it fits together:
 
 - The gauges are drawn once, behind the exercise pager. Pages slide past and carry only the name, the inputs and the list, so the dials roll to new values instead of sliding away.
-- `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a short screen and an unfolded foldable.
+- `lib/cluster-layout.ts` holds every position, as plain geometry. The gauges and the inputs on top of them both read it, so a tap always lands on what you see. It has arrangements for a phone, a phone that is wide for its height, a short screen and an unfolded foldable. The owner's phone is 461 × 678 with 84 reserved down the right for status icons: check that size first.
 - The main button is always the next step: log, skip rest, next exercise, finish. It ignores taps for a moment after logging, because it changes meaning under the same thumb.
 - Set once, then left alone (equipment, seat, weight step, plate math, set count) lives in the options sheet, not on the screen.
 - Sheets use `components/cluster/sheet.tsx`. It grows and shrinks to fit, clears the keyboard, and stays inside the safe area on all four sides: some displays put the status icons down the right. Never open a sheet on top of a sheet; give the first one a second page with `onBack`, as equipment does.
 - Standing reminders do not go on Home. They pushed the picture and the face switcher off short screens.
 - Nor does a count of flagged exercises. Flags show in the summary of the workout that raised them.
 - Plates are on whichever dial is big: the weight during a set, the timer during rest. Rest is when the bar gets loaded, so never hide them then.
-- An exercise is rated during the rest after it, since the screen has already moved on.
+- The line under the progress bar is the exercise on screen, finished or not. The tall block is its next set. Never rely on the tall block alone: a finished exercise has none.
+- A finished exercise and one still being calibrated open on the set list, whatever layout is saved. A layout picked there lasts for that exercise only.
+- Every set should be on screen at once in the set list. The dials shrink, then the rows, before anything scrolls.
+- Nothing asks how an exercise felt. Ratings were removed; old ones stay in the database, and the sync code still carries them so that a re-sync does not erase them.
 
 **Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.
 

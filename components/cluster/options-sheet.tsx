@@ -3,7 +3,7 @@
 import type React from "react"
 import { useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronRight } from "lucide-react"
+import { ForwardIcon } from "@/components/icons"
 import { WEIGHT_STEP_CHOICES, type WeightStep } from "@/lib/weight-step"
 import type { PlateMode } from "@/lib/plate-math"
 import { describeEquipment, type EquipmentRecord } from "@/lib/equipment"
@@ -83,7 +83,7 @@ export function ExerciseOptionsSheet({
                     <span className="home-line">
                       {equipment ? `${describeEquipment(equipment)}${equipment.scope === "today" ? ", today" : ""}` : "Add a photo"}
                     </span>
-                    <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" style={{ flexShrink: 0 }} />
+                    <ForwardIcon size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" style={{ flexShrink: 0 }} />
                   </span>
                 </button>
                 {seat !== undefined ? (

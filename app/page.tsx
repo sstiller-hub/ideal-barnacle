@@ -33,7 +33,7 @@ import { computeWeekOverWeek, computeWeeklyPace } from "@/lib/workout-analytics"
 import { supabase } from "@/lib/supabase"
 import { isSetEligibleForStats, isSetIncomplete } from "@/lib/set-validation"
 import { getPrExcludedExercises } from "@/lib/pr-exclusions"
-import { Check } from "lucide-react"
+import { CheckIcon } from "@/components/icons"
 import {
   beatenExercises,
   buildDaySummaries,
@@ -1644,7 +1644,7 @@ export default function Home() {
                           </span>
                         ) : null}
                       </span>
-                      {isSelected ? <Check size={18} strokeWidth={2.4} /> : null}
+                      {isSelected ? <CheckIcon size={18} strokeWidth={2.4} /> : null}
                     </button>
                   )
                 })}

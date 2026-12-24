@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useState } from "react"
-import { ChevronRight, Copy } from "lucide-react"
+import { CopyIcon, ForwardIcon } from "@/components/icons"
 import { Gauge } from "@/components/cluster/gauge"
 import type { WorkoutAlert } from "@/hooks/useWorkoutAlerts"
 import { formatVolume } from "@/lib/home-faces"
@@ -62,7 +62,7 @@ export function SummaryScreen({
           ))}
         </div>
         <button type="button" onClick={onCopy} aria-label="Copy workout" className="cluster-round" style={{ width: 44, height: 44 }}>
-          <Copy size={19} strokeWidth={1.8} aria-hidden="true" />
+          <CopyIcon size={19} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </header>
 
@@ -111,7 +111,7 @@ export function SummaryScreen({
           {links.map((link) => (
             <button key={link.label} type="button" onClick={link.onClick} className="home-row" style={{ minHeight: 48 }}>
               {link.label}
-              <ChevronRight size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" />
+              <ForwardIcon size={18} strokeWidth={2} color="var(--ink-50)" aria-hidden="true" />
             </button>
           ))}
         </nav>

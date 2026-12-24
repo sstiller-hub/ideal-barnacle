@@ -32,7 +32,7 @@ import { getWeightStepForExercise } from "@/lib/exercise-weight-step"
 import { getOrCreateActiveSession, upsertSet } from "@/lib/supabase-session-sync"
 import { supabase } from "@/lib/supabase"
 import { isWarmupExercise } from "@/lib/exercise-heuristics"
-import { capeNoteForExercise, fetchCapeContext, type CapeContext, type Gym } from "@/lib/gym"
+import { capeNoteForExercise, fetchCapeContext, isCalibrating, readCapeCache, type CapeContext, type Gym } from "@/lib/gym"
 import {
   getCurrentInProgressSession,
   deleteSession,
@@ -67,7 +67,7 @@ import {
   recordTransitionSample,
   savePendingTransition,
 } from "@/lib/exercise-transition-storage"
-import { ChevronLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 import { ReorderExercisesSheet } from "@/components/reorder-exercises-sheet"
 import { LANDSCAPE_MOBILE_QUERY } from "@/components/portrait-lock"
 import { SessionClock } from "@/components/ledger/session-clock"
@@ -81,7 +81,7 @@ import { compareSet, type LastSet } from "@/lib/set-comparison"
 import { calculatePlates, getMaxPlateForExercise } from "@/lib/plate-math"
 import { minutesLeft } from "@/lib/time-left"
 import type { SetFieldHandlers } from "@/components/cluster/set-field"
-import { ClusterExercisePage, type ExerciseRating, type RatingTarget } from "@/components/cluster/exercise-page"
+import { ClusterExercisePage } from "@/components/cluster/exercise-page"
 import { ClusterStage, formatClock, type RestClock } from "@/components/cluster/stage"
 import { ClusterActions, ClusterToolbar } from "@/components/cluster/controls"
 import { WorkoutProgressBar, type ProgressExercise } from "@/components/cluster/progress-bar"
@@ -96,7 +96,6 @@ type Exercise = {
   targetWeight?: string
   restTime: number
   completed: boolean
-  rating?: ExerciseRating
   machineSettings?: {
     seat?: string
   }
@@ -231,7 +230,10 @@ export default function WorkoutSessionComponent({
   // At the Cape, each machine exercise carries a card naming the Cape machine
   // and its calibration state. Those cards are local (id "gym:…"), so
   // dismissing one only hides it for this session.
-  const [capeContext, setCapeContext] = useState<CapeContext | null>(null)
+  const [capeContext, setCapeContext] = useState<CapeContext | null>(() =>
+    // The saved copy first, so the screen doesn't rearrange when the fetch lands.
+    gym === "bodystrong" ? readCapeCache() : null,
+  )
   const [dismissedGymNotes, setDismissedGymNotes] = useState<Set<string>>(() => new Set())
   useEffect(() => {
     if (gym !== "bodystrong") return
@@ -347,6 +349,10 @@ export default function WorkoutSessionComponent({
     const stored = localStorage.getItem(LAYOUT_KEY)
     return CLUSTER_LAYOUTS.find((option) => option === stored) ?? "gauges"
   })
+  // Picks made on an exercise that opened on its set list by itself. They last
+  // for that exercise and leave the saved layout alone.
+  const [layoutPicks, setLayoutPicks] = useState<Record<string, ClusterLayout>>({})
+  const [opened, setOpened] = useState<{ id: string | null; finished: boolean }>({ id: null, finished: false })
   // Which dial the − and + buttons act on.
   const [selectedField, setSelectedField] = useState<"weight" | "reps">("weight")
   const [showSoFar, setShowSoFar] = useState(false)
@@ -917,6 +923,25 @@ export default function WorkoutSessionComponent({
   const firstIncompleteIndex =
     currentExercise?.sets?.findIndex((set: any) => !set.completed) ?? -1
   const currentSetIndex = firstIncompleteIndex === -1 ? 0 : firstIncompleteIndex
+  // Two kinds of exercise open on their set list, whatever layout is saved. A
+  // finished one has nothing left to dial in, and calibrating a machine means
+  // comparing every set to home in on the right weight.
+  // "Finished" is decided on arrival: logging the last set of an exercise moves
+  // straight on, so the list must not flash up on the way out, and correcting a
+  // finished set must not pull the list away.
+  const isExerciseDone = Boolean(currentExercise?.sets?.length) && firstIncompleteIndex === -1
+  if (currentExercise && opened.id !== currentExercise.id) {
+    setOpened({ id: currentExercise.id, finished: isExerciseDone })
+  } else if (isExerciseDone && !opened.finished && exercises.every(canExerciseBeFinished)) {
+    // The last one of the workout: there is nowhere to move on to.
+    setOpened({ ...opened, finished: true })
+  }
+  const listKey = currentExercise && opened.finished && opened.id === currentExercise.id
+    ? `${currentExercise.id}:done`
+    : currentExercise && isCalibrating(currentExercise.name, capeContext)
+      ? currentExercise.id
+      : null
+  const shownLayout: ClusterLayout = listKey ? (layoutPicks[listKey] ?? "sets") : layout
   const isResting = Boolean(restState) && typeof restState?.remainingSeconds === "number"
   const canFinishWorkout = exercises.every((exercise) => canExerciseBeFinished(exercise))
 
@@ -1606,7 +1631,7 @@ export default function WorkoutSessionComponent({
         ...extra,
         sets: nextSets,
         // An emptied exercise is finishable but not "completed": nothing was
-        // done, so it earns no rating prompt.
+        // done.
         completed:
           nextSets.length > 0 && nextSets.every((set: any) => set.completed && !isSetIncomplete(set)),
       }
@@ -1952,20 +1977,6 @@ export default function WorkoutSessionComponent({
     }
   }
 
-  const rateExercise = async (exerciseIndex: number, rating: ExerciseRating) => {
-    if (!session) return
-    const newExercises = exercises.map((exercise: any, idx: number) => {
-      if (idx !== exerciseIndex) return exercise
-      return { ...exercise, rating: exercise.rating === rating ? null : rating }
-    })
-    exercisesRef.current = newExercises
-    setExercises(newExercises)
-    const updatedSession: WorkoutSession = { ...session, exercises: newExercises }
-    sessionRef.current = updatedSession
-    setSession(updatedSession)
-    await saveSession(updatedSession)
-  }
-
   // Reads the latest session/exercises via refs so it is safe to call from a
   // once-attached scrollend listener as well as from fresh render closures.
   const setExerciseIndex = async (nextIndex: number) => {
@@ -2206,7 +2217,6 @@ export default function WorkoutSessionComponent({
         targetWeight: ex.targetWeight,
         restTime: ex.restTime,
         completed: ex.completed,
-        rating: ex.rating ?? null,
         sets: ex.sets,
         previousPerformance: ex.previousPerformance,
       })),
@@ -2240,11 +2250,9 @@ export default function WorkoutSessionComponent({
             gym,
           })
         }
-        const exerciseRatings: Record<string, ExerciseRating> = {}
         const exerciseEquipment: Record<string, string> = {}
         cleanedExercises.forEach((exercise: any) => {
           const exId = exercise?.id || exercise?.name
-          if (exId) exerciseRatings[exId] = exercise.rating ?? null
           if (exId && exercise.equipmentName) exerciseEquipment[exId] = exercise.equipmentName
         })
         await updateWorkoutDraft(completedWorkoutId, {
@@ -2252,7 +2260,6 @@ export default function WorkoutSessionComponent({
           routine_id: routine.id,
           routine_name: routine.name,
           gym,
-          exercise_ratings: exerciseRatings,
           ...(Object.keys(exerciseEquipment).length > 0 ? { exercise_equipment: exerciseEquipment } : {}),
         })
         await markWorkoutPending(completedWorkoutId)
@@ -2383,6 +2390,10 @@ export default function WorkoutSessionComponent({
 
   const changeLayout = (next: ClusterLayout) => {
     haptic("tap")
+    if (listKey) {
+      setLayoutPicks((prev) => ({ ...prev, [listKey]: next }))
+      return
+    }
     setLayout(next)
     localStorage.setItem(LAYOUT_KEY, next)
   }
@@ -2426,7 +2437,6 @@ export default function WorkoutSessionComponent({
     handleSetFieldBlur,
     handleInputAutoSelect,
     completeSet,
-    rateExercise,
     endExerciseHere,
     restoreTrimmedSets,
     addSet,
@@ -2438,7 +2448,6 @@ export default function WorkoutSessionComponent({
     handleSetFieldBlur,
     handleInputAutoSelect,
     completeSet,
-    rateExercise,
     endExerciseHere,
     restoreTrimmedSets,
     addSet,
@@ -2469,10 +2478,6 @@ export default function WorkoutSessionComponent({
   const stableCompleteSet = useCallback(
     (s: number, o?: { startRest?: boolean; exerciseIndex?: number }) =>
       exercisePageHandlersRef.current.completeSet(s, o),
-    [],
-  )
-  const stableRateExercise = useCallback(
-    (i: number, r: ExerciseRating) => exercisePageHandlersRef.current.rateExercise(i, r),
     [],
   )
   const stableEndExerciseHere = useCallback(
@@ -2585,11 +2590,6 @@ export default function WorkoutSessionComponent({
     ? { remaining: restRemainingSeconds, total: restTotalRef.current }
     : null
 
-  const pose = useMemo(
-    () => (stageSize ? clusterPose({ layout, resting: isResting, ...stageSize }) : null),
-    [layout, isResting, stageSize],
-  )
-
   const currentName: string | undefined = currentExercise?.name
   const refreshMachine = useCallback(() => setMachineVersion((version) => version + 1), [])
   // Which machine this is today, from the account. It decides the weight step
@@ -2624,17 +2624,10 @@ export default function WorkoutSessionComponent({
 
   const coachNotes = currentName ? [...coachWorkoutNotes, ...notesForExerciseAtGym(currentName)] : coachWorkoutNotes
 
-  // Finishing an exercise moves straight on to the next, so the question about
-  // how it felt follows you there and is asked while you rest.
-  const ratingIndex = (() => {
-    if (isResting && restState && exercises[restState.exerciseIndex]?.completed) return restState.exerciseIndex
-    return currentExercise?.completed ? currentExerciseIndex : -1
-  })()
-  const ratingLabel = ratingIndex === -1 ? "" : getExerciseLabel(exercises[ratingIndex].name)
-  const ratingValue: ExerciseRating = ratingIndex === -1 ? null : (exercises[ratingIndex].rating ?? null)
-  const ratingTarget = useMemo<RatingTarget | null>(
-    () => (ratingIndex === -1 ? null : { exerciseIndex: ratingIndex, label: ratingLabel, rating: ratingValue }),
-    [ratingIndex, ratingLabel, ratingValue],
+  const listRows = currentExercise?.sets?.length ?? 0
+  const pose = useMemo(
+    () => (stageSize ? clusterPose({ layout: shownLayout, resting: isResting, rows: listRows, finished: isExerciseDone, ...stageSize }) : null),
+    [shownLayout, isResting, listRows, isExerciseDone, stageSize],
   )
 
   const nextIndexInOrder = currentExerciseIndex + 1 < exercises.length ? currentExerciseIndex + 1 : -1
@@ -2681,7 +2674,7 @@ export default function WorkoutSessionComponent({
       const nextTarget: { setId: string; field: "reps" | "weight" } | null =
         editingField === "weight"
           ? { setId: set.id, field: "reps" }
-          : layout === "sets" && sets[setIndex + 1]?.id
+          : shownLayout === "sets" && sets[setIndex + 1]?.id
             ? // Only the list shows more than one set at a time.
               { setId: sets[setIndex + 1].id, field: "weight" }
             : null
@@ -2879,7 +2872,7 @@ export default function WorkoutSessionComponent({
             className="cluster-round"
             style={{ width: 44, height: 44 }}
           >
-            <ChevronLeft size={22} strokeWidth={2.2} />
+            <BackIcon size={22} strokeWidth={2.2} />
           </button>
           <button
             type="button"
@@ -3001,7 +2994,7 @@ export default function WorkoutSessionComponent({
                   exerciseIndex={exerciseIndex}
                   currentExerciseIndex={currentExerciseIndex}
                   isDeload={isDeload}
-                  layout={layout}
+                  layout={shownLayout}
                   pose={pose}
                   isResting={isResting}
                   selectedField={selectedField}
@@ -3012,11 +3005,10 @@ export default function WorkoutSessionComponent({
                   lastSets={lastSetsByExercise.get(exercise.id) ?? NO_LAST_SETS}
                   maxSetVolume={maxSetVolumeByExercise.get(normalizeExerciseName(exercise.name)) ?? 0}
                   weightStep={weightStep.step}
-                  ratingTarget={ratingTarget}
+                  isCalibrating={isCalibrating(exercise.name, capeContext)}
                   nextExercise={exerciseIndex === currentExerciseIndex ? nextExercise : null}
                   handlers={setFieldHandlers}
                   onSelectExercise={stableSetExerciseIndex}
-                  rateExercise={stableRateExercise}
                   endExerciseHere={stableEndExerciseHere}
                   restoreTrimmedSets={stableRestoreTrimmedSets}
                   addSet={stableAddSet}
@@ -3042,7 +3034,7 @@ export default function WorkoutSessionComponent({
         }}
       >
         <ClusterToolbar
-          layout={layout}
+          layout={shownLayout}
           onLayoutChange={changeLayout}
           onReorder={exercises.length > 1 ? () => setIsReorderOpen(true) : undefined}
           onOptions={() => setIsOptionsOpen(true)}

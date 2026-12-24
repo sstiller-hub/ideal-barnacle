@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 
 // The workout cluster: two gauges set with − and +, one main button that is
-// always the next step, three layouts of the same parts, and a progress bar
+// always the next step, two layouts of the same parts, and a progress bar
 // for the whole workout.
 
 const routine = {
@@ -140,11 +140,101 @@ test("the plates for the next set stay up during rest, into the next exercise to
   await expect(action(page)).toHaveAccessibleName("Skip rest")
   await expectPlates("25 + 5 per side")
 
-  // In every layout.
-  for (const name of ["One large gauge", "Gauges and set list"]) {
-    await page.getByRole("button", { name }).click()
-    await expectPlates("25 + 5 per side")
+  // In both layouts.
+  await page.getByRole("button", { name: "Gauges and set list" }).click()
+  await expectPlates("25 + 5 per side")
+})
+
+test("a finished exercise is marked as the one on screen, says Done and lists its sets", async ({ page }) => {
+  await start(page)
+  const group = (index: number) => page.getByRole("button", { name: new RegExp(`^Exercise ${index} of 2`) })
+  const here = "workout-progress-here"
+  // Finishing an exercise moves on; its list must not flash up on the way out.
+  await page.evaluate(() => {
+    const seen = () => {
+      if (document.querySelector('[data-testid="set-list"]')) document.documentElement.dataset.listSeen = "1"
+    }
+    new MutationObserver(seen).observe(document.body, { childList: true, subtree: true })
+  })
+  await expect(group(1).getByTestId(here)).toBeVisible()
+  for (let tap = 0; tap < 3; tap += 1) {
+    await action(page).click()
+    await pastTheBounce(page)
   }
+  await expect(group(2).getByTestId(here)).toBeVisible()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.dataset.listSeen)).toBeUndefined()
+
+  await group(1).click()
+  await expect(page.getByTestId(here)).toHaveCount(1)
+  await expect(group(1).getByTestId(here)).toBeVisible()
+  const finished = page.getByTestId("exercise-page").first()
+  await expect(finished.getByTestId("set-line")).toHaveText("Done · 2 sets")
+  await expect(finished.getByTestId("set-row")).toHaveCount(2)
+  // Correcting a set keeps the list where it is.
+  await finished.getByRole("button", { name: "Mark Set Incomplete" }).first().click()
+  await expect(finished.getByRole("button", { name: "Complete Set" })).toBeVisible()
+  await expect(finished.getByTestId("set-row")).toHaveCount(2)
+  await finished.getByRole("button", { name: "Complete Set" }).click()
+
+  // Opening the list here is not a choice of layout: the next exercise keeps its dials.
+  await group(2).click()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+})
+
+test("a machine being calibrated shows every set and moves by 5", async ({ page }) => {
+  const cape = "Overhand Row [Cape]"
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.route(/supabase\.co/, (route) => route.abort())
+  await page.addInitScript(
+    ({ routineSeed, pastSeed, cape }) => {
+      if (localStorage.getItem("cluster-seeded")) return
+      localStorage.clear()
+      localStorage.setItem("cluster-seeded", "1")
+      const [row, bench] = routineSeed.exercises
+      localStorage.setItem(
+        "workout_routines_v2",
+        JSON.stringify([{ ...routineSeed, exercises: [{ ...row, targetSets: 4 }, bench] }]),
+      )
+      // One session, worked up in tens: not proof that the machine only moves in tens.
+      const sets = [180, 190, 200, 210].map((weight, index) => ({ id: `c${index}`, weight, reps: 10, completed: true }))
+      const [first] = pastSeed.exercises
+      localStorage.setItem(
+        "workout_history",
+        JSON.stringify([{ ...pastSeed, exercises: [{ ...first, name: cape, targetSets: 4, sets }] }]),
+      )
+      localStorage.setItem(
+        "akt_cape_context_v1",
+        JSON.stringify({
+          variants: [
+            {
+              movement: "overhand row",
+              machine_name: "Overhand Row Machine",
+              shares_history: false,
+              calibration_status: "needs_calibration",
+              notes: null,
+            },
+          ],
+          calibration: [{ movement: "overhand row", cape_sessions: 1, ratio: 0.53 }],
+        }),
+      )
+    },
+    { routineSeed: routine, pastSeed: pastWorkout, cape },
+  )
+  await page.goto(`/workout/session?routineId=${routine.id}&gym=bodystrong`)
+  await expect(page.getByRole("heading", { name: cape })).toBeVisible()
+
+  const rows = page.getByTestId("exercise-page").first().getByTestId("set-row")
+  await expect(rows).toHaveCount(4)
+  for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 })
+  const before = Number((await savedSets(page))[0][0])
+  await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
+  await expect.poll(async () => (await savedSets(page))[0][0]).toBe(before + 5)
+
+  // Another layout can still be picked, for this exercise only.
+  await page.getByRole("button", { name: "Both gauges" }).click()
+  await expect(page.getByTestId("set-list")).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem("akt_cluster_layout_v1"))).toBeNull()
 })
 
 test("− and + set the chosen gauge: weight first, reps after tapping it", async ({ page }) => {
@@ -193,7 +283,7 @@ test("logging with a value missing asks for it instead of logging", async ({ pag
   expect((await savedSets(page))[0][2]).toBe(false)
 })
 
-test("the three layouts keep the same set, and the choice is remembered", async ({ page }) => {
+test("the two layouts keep the same set, and the choice is remembered", async ({ page }) => {
   await start(page)
   await page.getByRole("button", { name: "Increase weight by 5 pounds" }).click()
 
@@ -201,12 +291,18 @@ test("the three layouts keep the same set, and the choice is remembered", async 
   await expect(page.getByTestId("exercise-page").first().getByTestId("set-row")).toHaveCount(2)
   await expect(page.getByTestId("exercise-page").first().getByLabel("Weight, set 1")).toHaveValue("105")
 
-  await page.getByRole("button", { name: "One large gauge" }).click()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Gauges and set list" })).toHaveAttribute("aria-pressed", "true")
+
+  await page.getByRole("button", { name: "Both gauges" }).click()
   await expect(page.getByTestId("set-row")).toHaveCount(0)
   await expect(action(page)).toHaveAccessibleName("Log 105 × 8")
+})
 
-  await page.reload()
-  await expect(page.getByRole("button", { name: "One large gauge" })).toHaveAttribute("aria-pressed", "true")
+test("a saved layout that no longer exists opens as both gauges", async ({ page }) => {
+  await start(page, { layout: "focus" })
+  await expect(page.getByRole("group", { name: "Layout" }).getByRole("button")).toHaveCount(2)
+  await expect(page.getByRole("button", { name: "Both gauges" })).toHaveAttribute("aria-pressed", "true")
 })
 
 test("rest is adjusted with the same two buttons", async ({ page }) => {
@@ -220,22 +316,18 @@ test("rest is adjusted with the same two buttons", async ({ page }) => {
   await expect(page.getByRole("timer")).toHaveText(/^1:[23]\d$/)
 })
 
-test("an exercise is rated during the rest that follows it", async ({ page }) => {
+test("the rest after an exercise is about the next one, with nothing to answer", async ({ page }) => {
   await start(page)
   await action(page).click()
-  await expect(page.getByTestId("exercise-rating")).toHaveCount(0)
   await pastTheBounce(page)
   await action(page).click()
   await action(page).click()
-
-  const rating = page.getByTestId("exercise-rating")
-  await expect(rating).toContainText("Overhand Row")
-  await rating.getByRole("button", { name: "Felt good" }).click()
-  await expect(rating).toContainText("Felt good")
-  expect((await savedSession(page)).exercises[0].rating).toBe("thumbs_up")
-
-  await rating.getByRole("button", { name: "Undo" }).click()
-  await expect(rating).toContainText("How did it feel?")
+  await expect(page.locator('[aria-current="step"]')).toHaveAccessibleName(/^Exercise 2 of 2/)
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  const next = page.getByTestId("exercise-page").nth(1)
+  await expect(next).toContainText("Up next, set 1")
+  await expect(next).toContainText("60 × 9")
+  await expect(page.getByRole("button", { name: /felt/i })).toHaveCount(0)
 })
 
 test("the readout switches to time and volume so far", async ({ page }) => {
@@ -248,13 +340,14 @@ test("the readout switches to time and volume so far", async ({ page }) => {
 test.describe("fits the screen", () => {
   for (const [name, viewport] of Object.entries({
     phone: { width: 390, height: 844 },
+    "wide, short phone": { width: 461, height: 678 },
     "small Safari tab": { width: 375, height: 560 },
     "unfolded foldable": { width: 880, height: 780 },
   })) {
     test(name, async ({ page }) => {
       await page.setViewportSize(viewport)
       await start(page)
-      for (const layout of ["Both gauges", "One large gauge", "Gauges and set list"]) {
+      for (const layout of ["Both gauges", "Gauges and set list"]) {
         await page.getByRole("button", { name: layout }).click()
         await page.waitForTimeout(700)
         // Every dial's numerals and every control stay inside the pager's box.
@@ -292,7 +385,7 @@ test.describe("accessibility", () => {
     await page.getByRole("button", { name: "Exercise options" }).click()
     await check(page, "options")
     await page.getByRole("dialog").getByRole("button", { name: "Done" }).click()
-    await page.getByRole("button", { name: "One large gauge" }).click()
+    await page.getByRole("button", { name: "Both gauges" }).click()
     await action(page).click()
     await check(page, "rest")
   })

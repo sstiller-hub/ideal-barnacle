@@ -3,7 +3,7 @@
 import type React from "react"
 import { useId } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronDown } from "lucide-react"
+import { ExpandIcon } from "@/components/icons"
 import { FLAG_LABELS, type WorkoutAlert } from "@/hooks/useWorkoutAlerts"
 import { formatVolume } from "@/lib/home-faces"
 import { SPRINGS } from "@/lib/motion"
@@ -73,7 +73,7 @@ export function ExerciseTile({
           ) : null}
         </span>
         <motion.span aria-hidden="true" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={SPRINGS.snap} style={{ flexShrink: 0 }}>
-          <ChevronDown size={18} strokeWidth={2} color="var(--ink-50)" style={{ display: "block" }} />
+          <ExpandIcon size={18} strokeWidth={2} color="var(--ink-50)" style={{ display: "block" }} />
         </motion.span>
       </button>
 
@@ -127,10 +127,7 @@ export function ExerciseTile({
                     ))}
                   </ol>
                 ) : null}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 8 }}>
-                  <span style={{ fontSize: 15, color: "var(--ink-70)" }}>
-                    {exercise.rating === "thumbs_up" ? "Felt good" : exercise.rating === "thumbs_down" ? "Felt rough" : ""}
-                  </span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginTop: 8 }}>
                   <button type="button" onClick={onOpenExercise} className="cluster-pill" aria-label={`${exercise.name} history`} style={{ background: "var(--ink-08)" }}>
                     History
                   </button>
