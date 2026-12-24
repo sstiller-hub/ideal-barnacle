@@ -83,6 +83,7 @@ How it fits together:
 - Sheets use `components/cluster/sheet.tsx`. It grows and shrinks to fit, clears the keyboard, and stays inside the safe area on all four sides: some displays put the status icons down the right. Never open a sheet on top of a sheet; give the first one a second page with `onBack`, as equipment does.
 - Standing reminders do not go on Home. They pushed the picture and the face switcher off short screens.
 - Nor does a count of flagged exercises. Flags show in the summary of the workout that raised them.
+- Plates are on whichever dial is big: the weight during a set, the timer during rest. Rest is when the bar gets loaded, so never hide them then.
 - An exercise is rated during the rest after it, since the screen has already moved on.
 
 **Home, Faces.** One set of 31 shapes rearranges into the day's sets, six weeks of volume, the month and a lift's best sessions. Swiping drags the rearrangement directly.

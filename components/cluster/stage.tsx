@@ -15,7 +15,8 @@ export function formatClock(seconds: number): string {
 
 /**
  * The two dials, fixed behind the exercise pager. During rest they trade
- * places and the reps dial becomes the timer.
+ * places and the reps dial becomes the timer. The plates stay on the big dial
+ * either way: rest is when the bar gets loaded, so they are the next set's.
  */
 export function ClusterStage({
   exercise,
@@ -76,6 +77,8 @@ export function ClusterStage({
         goodFrom={!rest && beat && last?.reps ? last.reps / maxReps : undefined}
         selected={rest !== null || selectedField === "reps"}
         hideValue={!rest && pose.list === null && focusedInput === `${setKey}-reps`}
+        plates={rest ? (plates ?? undefined) : undefined}
+        platesNote={platesNote}
       />
     </div>
   )
