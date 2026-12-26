@@ -166,3 +166,20 @@ test("a widget that can't be refreshed never fails the workout", async () => {
   assert.equal((await commit(3, { completedAt: new Date().toISOString() })).status, 200)
   configureWidget(false)
 })
+
+test("each widget with its settings is refreshed, whatever happens to the other", async () => {
+  configureWidget(true)
+  process.env.WIDGET_TODAY_TASK_URL = process.env.WIDGET_TASK_URL
+  process.env.WIDGET_TODAY_TASK_TOKEN = "today"
+  Object.assign(saved, { completedAt: null, sets: 0 })
+  await commit(3, { completedAt: new Date().toISOString() })
+  assert.deepEqual(fires.map((fire) => fire.authorization).sort(), ["Bearer secret", "Bearer today"])
+
+  process.env.WIDGET_TASK_URL = "http://127.0.0.1:1/fire"
+  assert.equal((await commit(3, { completedAt: new Date().toISOString() })).status, 200)
+  assert.deepEqual(fires.map((fire) => fire.authorization), ["Bearer today"])
+
+  configureWidget(false)
+  delete process.env.WIDGET_TODAY_TASK_URL
+  delete process.env.WIDGET_TODAY_TASK_TOKEN
+})
