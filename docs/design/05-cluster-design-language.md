@@ -80,7 +80,7 @@ Unchanged in spirit from Ledger, and stricter:
 
 ## 6. The screens
 
-**Workout, Cluster.** Weight and reps are two gauges; two layouts rearrange them (both gauges, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it. It stays visible in every layout and during rest.
+**Workout, Cluster.** Weight and reps are two gauges; two layouts rearrange them (both gauges, gauges with the set list). Last time's weight sits at the top of the weight gauge, so anything past twelve o'clock is a gain. During rest the gauges trade places and the larger one becomes the timer. A bar across the top shows the whole workout, one block per set grouped by exercise, with sets and minutes left spelled out above it and the time elapsed always under that. It stays visible in every layout and during rest.
 
 How it fits together:
 

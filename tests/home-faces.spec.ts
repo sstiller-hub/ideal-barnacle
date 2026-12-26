@@ -83,6 +83,26 @@ test("the shapes are drawn on every face, and settle", async ({ page }) => {
   }
 })
 
+test("a view left and come straight back to still shows its days", async ({ page }) => {
+  await open(page)
+  await face(page, "Month").click()
+  const day = page.locator('[data-testid^="calendar-day-"]').first()
+  await expect(day).toBeVisible()
+  await page.waitForTimeout(800)
+
+  // Away and back at gaps on both sides of how long a view takes to leave.
+  for (const gap of [15, 40, 70, 95, 120]) {
+    await page.evaluate(async (wait) => {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[aria-label="View"] button'))
+      buttons[1].click()
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      buttons[2].click()
+    }, gap)
+    await page.waitForTimeout(900)
+    await expect(day, `${gap} ms away`).toBeVisible({ timeout: 100 })
+  }
+})
+
 test("the day: what it is, what to beat, and the whole plan a tap away", async ({ page }) => {
   await open(page)
   await expect(title(page)).toHaveText("Upper 1")

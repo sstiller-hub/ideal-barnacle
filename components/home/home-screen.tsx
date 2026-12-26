@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { motion } from "motion/react"
 import { BackIcon, ForwardIcon, HistoryIcon, SettingsIcon } from "@/components/icons"
 import { SPRINGS } from "@/lib/motion"
@@ -426,16 +426,23 @@ function Rising({
 
 /** A face's own words over the shapes, there only while the shapes are. */
 function Layer({ shown, children }: { shown: boolean; children: React.ReactNode }) {
-  // Off-face layers leave the accessibility tree and can't be tapped.
-  const hidden = useMemo(() => ({ visibility: "hidden" as const }), [])
   return (
     <motion.div
       initial={false}
-      animate={shown ? { opacity: 1, scale: 1, visibility: "visible" } : { opacity: 0, scale: 0.94, transitionEnd: hidden }}
+      animate={shown ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.94 }}
       // Leaves fast so nothing sits on top of shapes that have moved on, and
       // arrives once they are nearly in place.
-      transition={shown ? { ...SPRINGS.glide, delay: 0.2, visibility: { duration: 0 } } : { duration: 0.1 }}
-      style={{ position: "absolute", inset: 0, pointerEvents: shown ? "auto" : "none" }}
+      transition={shown ? { ...SPRINGS.glide, delay: 0.2 } : { duration: 0.1 }}
+      style={{
+        position: "absolute",
+        inset: 0,
+        pointerEvents: shown ? "auto" : "none",
+        // Off-face layers leave the accessibility tree. CSS does it, not the
+        // animation: a leave cut short by coming straight back used to finish
+        // late and hide the view that had just been shown.
+        visibility: shown ? "visible" : "hidden",
+        transition: `visibility 0s ${shown ? 0 : 100}ms`,
+      }}
     >
       {children}
     </motion.div>

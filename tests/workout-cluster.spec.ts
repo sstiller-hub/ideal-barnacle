@@ -330,11 +330,32 @@ test("the rest after an exercise is about the next one, with nothing to answer",
   await expect(page.getByRole("button", { name: /felt/i })).toHaveCount(0)
 })
 
-test("the readout switches to time and volume so far", async ({ page }) => {
+test("elapsed time is always on screen, through rest and a reload", async ({ page }) => {
+  await start(page)
+  const elapsed = page.getByTestId("elapsed-time")
+  const seconds = async () => {
+    const [minutes, rest] = (await elapsed.innerText()).match(/(\d+):(\d{2}) elapsed/)!.slice(1).map(Number)
+    return minutes * 60 + rest
+  }
+  await expect(elapsed).toHaveText(/^\d+:\d{2} elapsed$/)
+  const first = await seconds()
+  await action(page).click()
+  await expect(action(page)).toHaveAccessibleName("Skip rest")
+  await expect(elapsed).toBeVisible()
+  await expect.poll(seconds).toBeGreaterThan(first)
+
+  const before = await seconds()
+  await page.reload()
+  await expect(elapsed).toBeVisible()
+  expect(await seconds()).toBeGreaterThanOrEqual(before)
+})
+
+test("the readout switches to the volume so far", async ({ page }) => {
   await start(page)
   await action(page).click()
   await readout(page).click()
-  await expect(readout(page)).toHaveText(/\d+:\d{2} in\s*800 lb lifted/)
+  await expect(readout(page)).toHaveText("800 lb lifted")
+  await expect(page.getByTestId("elapsed-time")).toBeVisible()
 })
 
 test.describe("fits the screen", () => {
