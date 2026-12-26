@@ -1,6 +1,7 @@
 "use client"
 
 import { useRef, type ReactNode } from "react"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 
 type ExercisePagerProps = {
   onPrevious: () => void
@@ -23,10 +24,10 @@ export default function ExercisePager({ onPrevious, onNext, children }: Exercise
 
   const handleMove = (event: React.TouchEvent) => {
     if (!startRef.current || event.touches.length !== 1) return
-    deltaRef.current = {
+    deltaRef.current = toPortraitPoint({
       x: event.touches[0].clientX - startRef.current.x,
       y: event.touches[0].clientY - startRef.current.y,
-    }
+    })
   }
 
   const handleEnd = () => {

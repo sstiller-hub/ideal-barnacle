@@ -7,8 +7,8 @@ import { BackIcon } from "@/components/icons"
 import { useKeyboardInset } from "@/hooks/useKeyboardInset"
 import { SPRINGS } from "@/lib/motion"
 
-const LEFT = "calc(20px + env(safe-area-inset-left, 0px))"
-const RIGHT = "calc(20px + env(safe-area-inset-right, 0px))"
+const LEFT = "calc(20px + var(--safe-left))"
+const RIGHT = "calc(20px + var(--safe-right))"
 
 /**
  * How a sheet's pages pass each other: the first page is on the left (-1), the
@@ -84,12 +84,12 @@ export function Sheet({
               background: "var(--tile)",
               borderRadius: "var(--radius-tile) var(--radius-tile) 0 0",
               paddingTop: 10,
-              paddingBottom: keyboard > 0 ? 16 : "calc(20px + env(safe-area-inset-bottom, 0px))",
+              paddingBottom: keyboard > 0 ? 16 : "calc(20px + var(--safe-bottom))",
             }}
           >
             <span
               aria-hidden="true"
-              style={{ flexShrink: 0, width: 36, height: 4, borderRadius: 2, background: "var(--ink-20)", margin: "0 auto 14px", transform: "translateX(calc((env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2))" }}
+              style={{ flexShrink: 0, width: 36, height: 4, borderRadius: 2, background: "var(--ink-20)", margin: "0 auto 14px", transform: "translateX(var(--safe-shift))" }}
             />
             <div
               style={{

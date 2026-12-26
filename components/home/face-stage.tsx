@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef } from "react"
 import { useReducedMotion } from "motion/react"
 import { SPRINGS } from "@/lib/motion"
 import { mixFaces, SHAPE_COUNT, STAGE, type Shape } from "@/lib/home-faces"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 
 const KEYS = ["x", "y", "w", "h", "r", "radius", "opacity", "red", "green", "blue"] as const
 
@@ -156,12 +157,13 @@ export function FaceStage({
 
   const onPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0) return
+    const { x, y } = toPortraitPoint({ x: event.clientX, y: event.clientY })
     swipe.current = {
       id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
+      x,
+      y,
       at: event.timeStamp,
-      lastX: event.clientX,
+      lastX: x,
       speed: 0,
       active: false,
     }
@@ -172,17 +174,18 @@ export function FaceStage({
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const drag = swipe.current
     if (!drag || drag.id !== event.pointerId) return
-    const dx = event.clientX - drag.x
+    const { x, y } = toPortraitPoint({ x: event.clientX, y: event.clientY })
+    const dx = x - drag.x
     if (!drag.active) {
-      if (Math.abs(dx) < SWIPE_SLOP || Math.abs(dx) < Math.abs(event.clientY - drag.y)) return
+      if (Math.abs(dx) < SWIPE_SLOP || Math.abs(dx) < Math.abs(y - drag.y)) return
       drag.active = true
       // From here the gesture is ours: no tap on whatever is under the finger.
       event.currentTarget.setPointerCapture(event.pointerId)
     }
     const elapsed = event.timeStamp - drag.at
-    if (elapsed > 0) drag.speed = 0.6 * drag.speed + 0.4 * ((event.clientX - drag.lastX) / elapsed)
+    if (elapsed > 0) drag.speed = 0.6 * drag.speed + 0.4 * ((x - drag.lastX) / elapsed)
     drag.at = event.timeStamp
-    drag.lastX = event.clientX
+    drag.lastX = x
 
     const progress = progressOf(dx)
     const neighbour = progress > 0 ? next : previous
@@ -218,7 +221,7 @@ export function FaceStage({
         width: STAGE.width * scale,
         height: STAGE.height * scale,
         // Up and down still scrolls the page; sideways is a change of face.
-        touchAction: "pan-y",
+        touchAction: "var(--touch-pan-y)",
         userSelect: "none",
         WebkitUserSelect: "none",
       }}

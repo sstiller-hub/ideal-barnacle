@@ -1,11 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Reorder, useDragControls } from "motion/react"
+import { MotionConfig, Reorder, useDragControls } from "motion/react"
 import { CheckIcon, DragIcon } from "@/components/icons"
 import { Sheet } from "@/components/cluster/sheet"
 import { IosSwitch } from "@/components/ios/controls"
 import { SPRINGS } from "@/lib/motion"
+import { toPortraitPoint } from "@/lib/portrait-lock"
 import { plural } from "@/lib/utils"
 
 type ReorderExercise = {
@@ -99,28 +100,31 @@ export function ReorderExercisesSheet({
         </>
       }
     >
-      <Reorder.Group axis="y" values={order} onReorder={setOrder} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
-        {order.map((id, index) => {
-          const exercise = byId.get(id)
-          if (!exercise) return null
-          return (
-            <ReorderRow
-              key={id}
-              id={id}
-              label={getLabel(exercise.name)}
-              sets={exercise.sets ?? []}
-              position={index + 1}
-              count={order.length}
-              isCurrent={id === currentExerciseId}
-              onMove={(by) => move(id, by)}
-              handleRef={(node) => {
-                if (node) handles.current.set(id, node)
-                else handles.current.delete(id)
-              }}
-            />
-          )
-        })}
-      </Reorder.Group>
+      {/* Drags arrive in screen axes; PortraitLock may have turned the list. */}
+      <MotionConfig transformPagePoint={toPortraitPoint}>
+        <Reorder.Group axis="y" values={order} onReorder={setOrder} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
+          {order.map((id, index) => {
+            const exercise = byId.get(id)
+            if (!exercise) return null
+            return (
+              <ReorderRow
+                key={id}
+                id={id}
+                label={getLabel(exercise.name)}
+                sets={exercise.sets ?? []}
+                position={index + 1}
+                count={order.length}
+                isCurrent={id === currentExerciseId}
+                onMove={(by) => move(id, by)}
+                handleRef={(node) => {
+                  if (node) handles.current.set(id, node)
+                  else handles.current.delete(id)
+                }}
+              />
+            )
+          })}
+        </Reorder.Group>
+      </MotionConfig>
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>

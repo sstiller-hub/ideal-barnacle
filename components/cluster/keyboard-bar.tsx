@@ -92,7 +92,7 @@ export function SetKeyboardBar({
         padding: "6px 12px",
         // With no keyboard (hardware keyboard, desktop) the bar sits on the
         // home indicator instead, so it clears that.
-        paddingBottom: inset > 0 ? "6px" : "calc(6px + env(safe-area-inset-bottom, 0px))",
+        paddingBottom: inset > 0 ? "6px" : "calc(6px + var(--safe-bottom))",
         borderRadius: assistantClearance ? 20 : 0,
       }}
     >

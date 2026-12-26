@@ -303,7 +303,7 @@ function GymChoice({ routineName, onChoose }: { routineName: string; onChoose: (
       className="min-h-screen flex flex-col justify-end"
       style={{
         background: "var(--background)",
-        padding: "24px 16px calc(32px + env(safe-area-inset-bottom))",
+        padding: "24px 16px calc(32px + var(--safe-bottom))",
       }}
     >
       <div className="text-ink-50" style={{ fontSize: "11px", letterSpacing: "0.08em", textTransform: "uppercase" }}>

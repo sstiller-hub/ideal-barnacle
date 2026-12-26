@@ -2861,7 +2861,7 @@ export default function WorkoutSessionComponent({
           // viewport-fit=cover means the page paints under the status bar, so
           // the header has to clear the Dynamic Island itself.
           padding:
-            "calc(10px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) 0 calc(20px + env(safe-area-inset-left, 0px))",
+            "calc(10px + var(--safe-top)) calc(20px + var(--safe-right)) 0 calc(20px + var(--safe-left))",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
@@ -2958,8 +2958,8 @@ export default function WorkoutSessionComponent({
           position: "relative",
           flex: 1,
           minHeight: 0,
-          marginLeft: "env(safe-area-inset-left, 0px)",
-          marginRight: "env(safe-area-inset-right, 0px)",
+          marginLeft: "var(--safe-left)",
+          marginRight: "var(--safe-right)",
         }}
       >
         {pose ? (
@@ -3034,7 +3034,7 @@ export default function WorkoutSessionComponent({
           maxWidth: 560,
           margin: "0 auto",
           padding:
-            "8px calc(20px + env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px))",
+            "8px calc(20px + var(--safe-right)) max(16px, var(--safe-bottom)) calc(20px + var(--safe-left))",
         }}
       >
         <ClusterToolbar

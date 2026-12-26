@@ -1608,7 +1608,7 @@ export default function Home() {
               <div
                 role="menu"
                 className="ios-menu"
-                style={{ top: "66px", left: "20px", width: "290px", maxHeight: "min(60vh, 520px)", overflowY: "auto" }}
+                style={{ top: "66px", left: "20px", width: "290px", maxHeight: "min(calc(var(--app-vh) * 0.6), 520px)", overflowY: "auto" }}
               >
                 {/* The menu edits the selected day, not necessarily today, so it
                     names the day it is about to change. */}

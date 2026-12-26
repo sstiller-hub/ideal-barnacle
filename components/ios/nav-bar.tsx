@@ -86,7 +86,7 @@ export function IosLargeTitleHeader({
   longTitle?: boolean
 }) {
   return (
-    <div style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)" }}>
+    <div style={{ paddingTop: "calc(var(--safe-top) + 14px)" }}>
       <h1 className="ios-large-title" data-long={longTitle}>
         {title}
       </h1>

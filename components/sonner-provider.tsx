@@ -7,7 +7,7 @@ export default function SonnerProvider() {
     <Toaster
       position="top-center"
       mobileOffset={{
-        top: "calc(16px + env(safe-area-inset-top, 0px))",
+        top: "calc(16px + var(--safe-top))",
         left: "calc(16px + var(--safe-left))",
         right: "calc(16px + var(--safe-right))",
       }}

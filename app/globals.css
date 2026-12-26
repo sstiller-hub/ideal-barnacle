@@ -271,6 +271,41 @@
    full-screen layouts still fill the screen when the phone is in landscape. */
 :root {
   --app-vh: 100dvh;
+  --app-vw: 100vw;
+  /* "Only vertical panning is native here." touch-action reads screen axes and
+     ignores transforms, so it swaps when the app is rotated. */
+  --touch-pan-y: pan-y;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Some displays keep the status icons in a strip down one side. */
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* From the middle of the screen to the middle of what the strips leave. */
+  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
+}
+
+.portrait-lock-rotated {
+  /* Again, or it keeps the value worked out from the unrotated insets. */
+  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
+  --app-vh: 100vw;
+  --app-vw: 100dvh;
+  --touch-pan-y: pan-x;
+}
+
+/* The device reports insets for the landscape screen; these remap them to the
+   edges of the rotated box, so the header still clears the Dynamic Island. */
+.portrait-lock-ccw {
+  --safe-top: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-bottom, 0px);
+}
+
+.portrait-lock-cw {
+  --safe-top: env(safe-area-inset-right, 0px);
+  --safe-right: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: env(safe-area-inset-left, 0px);
+  --safe-left: env(safe-area-inset-top, 0px);
 }
 
 .portrait-lock-rotated .min-h-screen {
@@ -433,16 +468,11 @@
   /* The tab bar floats 36pt above the bottom inset and is 54pt tall; scroll
      containers reserve this much so content always clears it. */
   --ios-tabbar-clearance: 120px;
-  /* Some displays keep a strip down one side for the status icons. */
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  /* From the middle of the screen to the middle of what is left. */
-  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
 }
 
 /* --- Large-title navigation ---------------------------------------------- */
 
-/* Every page stays clear of that strip. The rebuilt screens run to the edge and
+/* Every page stays clear of the status icon strip. The rebuilt screens run to the edge and
    hold their own content back, so they are left alone. */
 .page-inset {
   padding-left: var(--safe-left);
@@ -471,7 +501,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 8px;
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-top);
   background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -1124,8 +1154,8 @@
   min-height: var(--app-vh);
   background: #000;
   color: #fff;
-  padding: calc(10px + env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px)
-    max(16px, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+  padding: calc(10px + var(--safe-top)) var(--safe-right)
+    max(16px, var(--safe-bottom)) var(--safe-left);
 }
 
 .home-header {
@@ -1300,7 +1330,9 @@ button.home-row {
   touch-action: manipulation;
 }
 
-@media (min-width: 700px) {
+/* Not for a phone held sideways: PortraitLock turns the app upright in a narrow
+   box, however wide the screen is. The second half is its LANDSCAPE_MOBILE_QUERY. */
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-width: 1024px) and (pointer: coarse) and (min-aspect-ratio: 4/3))) {
   .home-screen {
     grid-template-columns: minmax(320px, 5fr) 6fr;
     grid-template-rows: auto auto 1fr auto;
@@ -1328,7 +1360,7 @@ button.home-row {
   min-height: var(--app-vh);
   background: #000;
   color: #fff;
-  padding: calc(14px + env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  padding: calc(14px + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
 }
 
 .summary-header {
@@ -1387,12 +1419,12 @@ button.home-row {
   z-index: 10;
   display: flex;
   gap: 10px;
-  padding: 26px 20px max(16px, env(safe-area-inset-bottom, 0px));
+  padding: 26px 20px max(16px, var(--safe-bottom));
   background: linear-gradient(transparent, #000 26px);
   pointer-events: none;
 }
 
-@media (min-width: 700px) {
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-width: 1024px) and (pointer: coarse) and (min-aspect-ratio: 4/3))) {
   .summary-screen {
     grid-template-columns: minmax(320px, 5fr) 6fr;
     grid-template-rows: auto 1fr auto;
