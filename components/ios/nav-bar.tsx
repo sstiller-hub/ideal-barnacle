@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useEffect, useRef, useState } from "react"
-import { ChevronLeft } from "lucide-react"
+import { BackIcon } from "@/components/icons"
 
 type Props = {
   /** Title of the screen this page was pushed from, shown beside the chevron. */
@@ -52,7 +52,7 @@ export function IosNavPage({
     <>
       <div className="ios-navbar" data-scrolled={collapsed}>
         <button type="button" className="ios-navbar__back" onClick={onBack}>
-          <ChevronLeft size={24} strokeWidth={2.4} />
+          <BackIcon size={24} strokeWidth={2.4} />
           <span>{backLabel}</span>
         </button>
         {/* Rendered only while collapsed: keeping the text mounted would put

@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -95,16 +93,26 @@
   --warn: rgba(251, 191, 36, 1);      /* amber-400 */
   --warn-tint: rgba(251, 191, 36, 0.10);
   --warn-ink: rgba(251, 191, 36, 0.70);
+  --flag: #EF4444;                    /* something went wrong and needs you */
 
-  /* Typography — font roles (Bebas Neue + Archivo Narrow loaded above;
-     Geist + Geist Mono loaded via next/font in layout.tsx) */
-  --font-display: "Bebas Neue", "Impact", sans-serif;
-  --font-label: "Archivo Narrow", "Helvetica Neue Condensed", sans-serif;
+  /* Typography — font roles. All three are Google Sans Flex at different
+     widths, loaded in layout.tsx: display is wide, label is condensed. */
+  --font-sans: var(--font-akt-sans), system-ui, sans-serif;
+  --font-display: var(--font-akt-display), system-ui, sans-serif;
+  --font-label: var(--font-akt-label), system-ui, sans-serif;
+  /* Only for text that is literally code (the CSV sample, error digests) */
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Typography — display ladder beyond the app's default marquee size */
   --text-marquee: 48px;
   --text-hero: 72px;
   --text-stage: 96px;
+
+  /* Surfaces for rebuilt screens (docs/design/05-cluster-design-language.md §4) */
+  --tile: #131313;
+  --tray: #1F1F1F;
+  --radius-tile: 30px;
+  --radius-tray: 23px;
 
   /* Radius — entries not already covered by the calc-derived scale below */
   --radius-flat: 1px;
@@ -169,8 +177,8 @@
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
   --font-display: var(--font-display);
   --font-label: var(--font-label);
   --color-good: var(--good);
@@ -270,10 +278,15 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Some displays keep the status icons in a strip down one side. */
   --safe-left: env(safe-area-inset-left, 0px);
+  /* From the middle of the screen to the middle of what the strips leave. */
+  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
 }
 
 .portrait-lock-rotated {
+  /* Again, or it keeps the value worked out from the unrotated insets. */
+  --safe-shift: calc((var(--safe-left) - var(--safe-right)) / 2);
   --app-vh: 100vw;
   --app-vw: 100dvh;
   --touch-pan-y: pan-x;
@@ -431,7 +444,7 @@
    iOS native pass — chrome primitives
    --------------------------------------------------------------------------
    Everything below styles navigation, lists, filter controls and the floating
-   glass surfaces only. The ledger visual language (Bebas numerals, band
+   glass surfaces only. The ledger visual language (wide numerals, band
    headers, receipt rows) is untouched.
 
    The handoff's ink ladder (95 90 70 55 45 38 30 22 14 10 06 04) is mapped
@@ -458,6 +471,25 @@
 }
 
 /* --- Large-title navigation ---------------------------------------------- */
+
+/* Every page stays clear of the status icon strip. The rebuilt screens run to the edge and
+   hold their own content back, so they are left alone. */
+.page-inset {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.page-inset:has(.cluster-shell, .summary-screen) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Sonner sizes a phone's toasts from the left margin alone. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position] [data-sonner-toast] {
+    width: calc(100% - var(--mobile-offset-left) - var(--mobile-offset-right));
+  }
+}
 
 .ios-navbar {
   position: sticky;
@@ -619,6 +651,7 @@
 
 /* Inline text field / select that fills the trailing side of a row */
 .ios-input {
+  text-overflow: ellipsis;
   flex: 1 1 auto;
   min-width: 0;
   background: transparent;
@@ -682,7 +715,6 @@
   padding: 10px 12px;
   font-size: 13px;
   color: var(--ink-85);
-  font-variant-numeric: tabular-nums;
 }
 
 .ios-panel__stat + .ios-panel__stat {
@@ -796,15 +828,28 @@
 /* --- Segmented control ---------------------------------------------------- */
 
 .ios-segmented {
+  position: relative;
   display: flex;
-  gap: 2px;
   background: var(--ink-08);
   border-radius: 9px;
   padding: 2px;
 }
 
+/* The sliding selection. Moved by a spring, see components/ios/controls.tsx */
+.ios-segmented__pill {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: 7px;
+  background: var(--ink-20);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
 .ios-segmented__seg {
-  flex: 1;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   padding: 5px 0;
   border: none;
   border-radius: 7px;
@@ -813,14 +858,12 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--duration-fast), color var(--duration-fast);
+  transition: color var(--duration-fast);
 }
 
 .ios-segmented__seg[data-selected="true"] {
-  background: var(--ink-20);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 /* --- Pull-down chip + menu ------------------------------------------------ */
@@ -922,8 +965,7 @@
   background: var(--good);
 }
 
-.ios-switch::after {
-  content: "";
+.ios-switch__thumb {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -932,11 +974,6 @@
   border-radius: 999px;
   background: #fff;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
-  transition: transform var(--duration-base) var(--ease-theatre);
-}
-
-.ios-switch[data-on="true"]::after {
-  transform: translateX(20px);
 }
 
 .ios-switch:disabled {
@@ -958,8 +995,454 @@
     animation: none;
   }
 
-  .ios-switch,
-  .ios-switch::after {
+  .ios-switch {
     transition: none;
+  }
+}
+
+/* ==========================================================================
+   Workout cluster (components/cluster). Layout and motion live in the
+   components; these are the shapes repeated across them.
+   ========================================================================== */
+
+.cluster-block {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ink-20);
+  transition: background-color var(--duration-slow);
+}
+
+.cluster-block[data-current="true"] {
+  background: var(--ink-50);
+}
+
+/* A few icons fix a weight on one of their lines, so they came out uneven. */
+.akt-icon [stroke-width] {
+  stroke-width: inherit;
+}
+
+.cluster-round {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--tray);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color var(--duration-fast), opacity var(--duration-fast);
+}
+
+.cluster-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--tray);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: background-color var(--duration-fast), opacity var(--duration-fast);
+}
+
+.cluster-round:active,
+.cluster-pill:active {
+  background: #343434;
+}
+
+.cluster-round:disabled,
+.cluster-pill:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cluster-input {
+  width: 92px;
+  height: 40px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 14px;
+  outline: none;
+  background: var(--ink-08);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.cluster-input::placeholder {
+  color: var(--ink-50);
+  font-weight: 400;
+}
+
+/* The full-size buttons at the foot of a sheet. */
+.sheet-button {
+  flex: 1 1 0;
+  gap: 10px;
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.sheet-button[data-primary="true"] {
+  background: #fff;
+  color: #000;
+}
+
+.sheet-button[data-primary="true"]:active {
+  background: var(--ink-85);
+}
+
+/* Over the photo while it is being identified: a slow sweep of light. */
+.equipment-looking {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 500;
+  background: linear-gradient(100deg, rgba(0, 0, 0, 0.62) 35%, rgba(0, 0, 0, 0.42) 50%, rgba(0, 0, 0, 0.62) 65%) 0 0 / 300% 100%;
+  animation: equipment-looking 1.8s linear infinite;
+}
+
+@keyframes equipment-looking {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .equipment-looking {
+    animation: none;
+  }
+}
+
+/* One height for −, the main button and +; shorter screens get shorter ones. */
+.cluster-shell {
+  --cluster-control: clamp(56px, calc(var(--app-vh) * 0.08), 68px);
+}
+
+/* ==========================================================================
+   Home (components/home). One column on a phone; on an unfolded foldable the
+   picture sits beside the words instead of between them.
+   ========================================================================== */
+
+.home-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
+  grid-template-areas: "header" "title" "stage" "rows" "actions";
+  min-height: var(--app-vh);
+  background: #000;
+  color: #fff;
+  padding: calc(10px + var(--safe-top)) var(--safe-right)
+    max(16px, var(--safe-bottom)) var(--safe-left);
+}
+
+.home-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 20px 0 24px;
+}
+
+.home-date {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.home-title {
+  grid-area: title;
+  position: relative;
+  padding: 10px 24px 0;
+}
+
+.home-title-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin-top: 8px;
+  padding: 4px 6px 4px 18px;
+  border-radius: 26px;
+  background: var(--tile);
+  font-size: 15px;
+}
+
+.home-actions .home-notice {
+  margin-top: 0;
+}
+
+.home-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  margin: 8px 0;
+}
+
+/* Out of flow, so the picture takes the room there is instead of asking for more. */
+.home-stage > * {
+  position: absolute !important;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+
+/* A week's column and its date, as one tall target over the picture. */
+.home-week {
+  position: absolute;
+  top: 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 57px;
+  height: 294px;
+  padding: 0 0 2px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-week:active {
+  background: var(--ink-08);
+}
+
+.home-rows {
+  grid-area: rows;
+  /* Room for three, so a face with fewer does not move everything else. */
+  min-height: 132px;
+  padding: 0 24px;
+}
+
+.home-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 17px;
+  text-align: left;
+}
+
+button.home-row {
+  cursor: pointer;
+}
+
+.home-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 20px 0;
+}
+
+.home-switcher {
+  position: relative;
+  display: flex;
+  align-self: center;
+  width: min(100%, 310px);
+  height: 56px;
+  padding: 5px;
+  border-radius: 28px;
+  background: var(--ios-glass-bg);
+  box-shadow: var(--ios-glass-ring);
+}
+
+.home-switcher__pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  border-radius: 23px;
+  background: var(--ink-15);
+}
+
+.home-switcher button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Not for a phone held sideways: PortraitLock turns the app upright in a narrow
+   box, however wide the screen is. The second half is its LANDSCAPE_MOBILE_QUERY. */
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-width: 1024px) and (pointer: coarse) and (min-aspect-ratio: 4/3))) {
+  .home-screen {
+    grid-template-columns: minmax(320px, 5fr) 6fr;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "header header" "title stage" "rows stage" "actions stage";
+  }
+
+  .home-stage {
+    min-height: 330px;
+  }
+
+  .home-rows {
+    align-self: end;
+  }
+}
+
+/* ==========================================================================
+   Workout summary (components/summary). One column on a phone; the result and
+   the exercises side by side on an unfolded foldable.
+   ========================================================================== */
+
+.summary-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  min-height: var(--app-vh);
+  background: #000;
+  color: #fff;
+  padding: calc(14px + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
+}
+
+.summary-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px 14px 24px;
+}
+
+.summary-result {
+  padding: 0 24px;
+}
+
+.summary-exercises {
+  padding: 14px 20px 24px;
+}
+
+.summary-exercises nav {
+  padding: 0 4px;
+}
+
+.summary-tile {
+  border-radius: var(--radius-tile);
+  background: var(--tile);
+}
+
+/* On a sheet, which is itself a tile. */
+.log-exercises .summary-tile {
+  border-radius: var(--radius-tray);
+  background: var(--tray);
+}
+
+.summary-tile + .summary-tile {
+  margin-top: 8px;
+}
+
+.summary-exercise {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 16px 12px 18px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  padding: 26px 20px max(16px, var(--safe-bottom));
+  background: linear-gradient(transparent, #000 26px);
+  pointer-events: none;
+}
+
+@media (min-width: 700px) and (not ((orientation: landscape) and (max-width: 1024px) and (pointer: coarse) and (min-aspect-ratio: 4/3))) {
+  .summary-screen {
+    grid-template-columns: minmax(320px, 5fr) 6fr;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .summary-header,
+  .summary-actions {
+    grid-column: 1 / -1;
+  }
+
+  .summary-result {
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+
+  .summary-actions {
+    padding-left: max(20px, calc(50% - 280px));
+    padding-right: max(20px, calc(50% - 280px));
   }
 }

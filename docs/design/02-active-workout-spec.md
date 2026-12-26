@@ -1,5 +1,7 @@
 # Active Workout Redesign — "One lane, one live set"
 
+> **Superseded.** The workout screen was rebuilt; see `05-cluster-design-language.md` §5. Kept for the reasoning behind the pager and the set list.
+
 **Target:** `components/workout-session.tsx` (portrait layout; see §C for landscape). Shared components from `docs/design/00-ledger-design-language.md` must exist first.
 **Mockup:** https://claude.ai/code/artifact/a2a495a2-afbd-46ef-916d-24409c0d5948
 

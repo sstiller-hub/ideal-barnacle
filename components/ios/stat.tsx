@@ -5,10 +5,10 @@ export function IosStat({ value, label }: { value: string; label: string }) {
       <div
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: "34px",
+          fontSize: "22px",
           lineHeight: 1,
+          whiteSpace: "nowrap",
           color: "#fff",
-          fontVariantNumeric: "tabular-nums",
         }}
       >
         {value}

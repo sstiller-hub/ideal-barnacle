@@ -2,9 +2,11 @@
 
 import type React from "react"
 import { useEffect, useRef } from "react"
-import { Check, ChevronDown } from "lucide-react"
+import { CheckIcon, ExpandIcon } from "@/components/icons"
+import { motion } from "motion/react"
+import { SPRINGS } from "@/lib/motion"
 
-/** iOS segmented control — one row, selected segment lifts on a shadowed pill. */
+/** iOS segmented control — one row, a shadowed pill slides to the selected segment. */
 export function IosSegmentedControl<T extends string>({
   options,
   value,
@@ -19,8 +21,21 @@ export function IosSegmentedControl<T extends string>({
   const items = options.map((option) =>
     typeof option === "string" ? { value: option as T, label: option } : option,
   )
+  const selectedIndex = items.findIndex((item) => item.value === value)
   return (
     <div className="ios-segmented" role="tablist" aria-label={ariaLabel}>
+      {selectedIndex >= 0 ? (
+        // Segments are equal widths, so moving the pill by its own width per
+        // step lands it exactly, with nothing to measure.
+        <motion.span
+          aria-hidden="true"
+          className="ios-segmented__pill"
+          style={{ width: `calc((100% - 4px) / ${items.length})` }}
+          initial={false}
+          animate={{ x: `${selectedIndex * 100}%` }}
+          transition={SPRINGS.snap}
+        />
+      ) : null}
       {items.map(({ value: optionValue, label }) => (
         <button
           key={optionValue}
@@ -108,7 +123,7 @@ export function IosPullDownChip<T extends string>({
           onClick={toggle}
         >
           {label}
-          <ChevronDown size={14} strokeWidth={2} />
+          <ExpandIcon size={14} strokeWidth={2} />
         </button>
       )}
 
@@ -139,7 +154,7 @@ export function IosPullDownChip<T extends string>({
                   </span>
                 ) : null}
               </span>
-              {option.value === value ? <Check size={18} strokeWidth={2.4} /> : null}
+              {option.value === value ? <CheckIcon size={18} strokeWidth={2.4} /> : null}
             </button>
           ))}
         </div>
@@ -170,6 +185,14 @@ export function IosSwitch({
       data-on={checked}
       className="ios-switch"
       onClick={() => onChange(!checked)}
-    />
+    >
+      <motion.span
+        aria-hidden="true"
+        className="ios-switch__thumb"
+        initial={false}
+        animate={{ x: checked ? 20 : 0 }}
+        transition={SPRINGS.snap}
+      />
+    </button>
   )
 }

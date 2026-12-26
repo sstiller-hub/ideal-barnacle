@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { plural } from "@/lib/utils"
-import { Share } from "lucide-react"
+import { ShareIcon } from "@/components/icons"
 import { IosNavPage } from "@/components/ios/nav-bar"
 import { IosCard } from "@/components/ios/grouped"
 import { IosStat } from "@/components/ios/stat"
@@ -150,14 +150,14 @@ export default function WorkoutDetailPage() {
               }
             }}
           >
-            <Share size={22} strokeWidth={1.8} />
+            <ShareIcon size={22} strokeWidth={1.8} />
           </button>
         }
       >
         <div className="max-w-2xl mx-auto space-y-6">
           {/* Same session band as the summary screen. */}
           <IosCard>
-            <div className="grid grid-cols-4" style={{ gap: "8px" }}>
+            <div className="flex justify-between" style={{ gap: "8px" }}>
               <IosStat value={formatVolumeK(safeStats.totalVolume)} label="Volume" />
               <IosStat
                 value={
@@ -216,7 +216,6 @@ export default function WorkoutDetailPage() {
                       </button>
                       <p style={{ fontSize: "13px", color: "var(--ink-50)", marginTop: "2px" }}>
                         {completedSets.length}/{sets.length} sets
-                        {exercise.rating ? (exercise.rating === "thumbs_up" ? " · Felt good" : " · Felt rough") : ""}
                         {exercise.equipmentName ? ` · ${exercise.equipmentName}` : ""}
                       </p>
                     </div>
@@ -224,10 +223,9 @@ export default function WorkoutDetailPage() {
                       <div
                         style={{
                           fontFamily: "var(--font-display)",
-                          fontSize: "26px",
+                          fontSize: "20px",
                           lineHeight: 1,
                           color: "#fff",
-                          fontVariantNumeric: "tabular-nums",
                         }}
                       >
                         {formatVolumeK(totalVolume)}
@@ -280,7 +278,6 @@ export default function WorkoutDetailPage() {
                             fontSize: "15px",
                             padding: "7px 0",
                             borderBottom: "0.5px solid var(--ios-hairline)",
-                            fontVariantNumeric: "tabular-nums",
                             opacity: set.completed ? 1 : 0.4,
                           }}
                         >

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo, useEffect } from "react"
+import { CloseIcon } from "@/components/icons"
 import { buildSmoothPath } from "@/lib/smooth-path"
 
 function buildSegmentedLinePath(
@@ -63,23 +64,7 @@ import { formatWorkoutDate, parseWorkoutDate, workoutDayKey } from "@/lib/workou
 import type { TimeRange, Aggregation, WorkoutTypeFilter, AnnotatedPoint } from "@/lib/volume-analytics"
 import { VolumeControls } from "@/components/volume-controls"
 import { IosNavPage } from "@/components/ios/nav-bar"
-import { IosCard, IosGroup, IosSectionFooter, IosSectionHeader } from "@/components/ios/grouped"
-
-function areEquivalentSets(a: { reps: number | null; weight: number | null; completed: boolean }, b: { reps: number | null; weight: number | null; completed: boolean }): boolean {
-  return (
-    (a.reps ?? null) === (b.reps ?? null) &&
-    (a.weight ?? null) === (b.weight ?? null) &&
-    Boolean(a.completed) === Boolean(b.completed)
-  )
-}
-
-function collapseMirroredSixSetPattern<T extends { reps: number | null; weight: number | null; completed: boolean }>(sets: T[]): T[] {
-  if (sets.length < 4 || sets.length % 2 !== 0) return sets
-  for (let i = 0; i < sets.length; i += 2) {
-    if (!areEquivalentSets(sets[i], sets[i + 1])) return sets
-  }
-  return sets.filter((_, i) => i % 2 === 0)
-}
+import { IosGroup, IosSectionFooter, IosSectionHeader } from "@/components/ios/grouped"
 
 function formatPeriodLabel(date: string, aggregation: Aggregation): string {
   // Session points carry the workout's own date, which is a full ISO timestamp
@@ -133,7 +118,7 @@ export default function ExerciseHistoryPage() {
 
   const seenWorkoutIds = new Set<string>()
   const seenWorkoutKeys = new Set<string>()
-  const baseHistory = rawHistory.filter((workout) => {
+  const history = rawHistory.filter((workout) => {
     if (workout?.id) {
       if (seenWorkoutIds.has(workout.id)) return false
       seenWorkoutIds.add(workout.id)
@@ -161,70 +146,10 @@ export default function ExerciseHistoryPage() {
     return true
   })
 
-  const history = baseHistory.map((workout) => {
-    const exercises = workout.exercises.map((exercise) => {
-      const collapsedSets = collapseMirroredSixSetPattern(exercise.sets)
-      if (collapsedSets === exercise.sets) return exercise
-      return { ...exercise, sets: collapsedSets }
-    })
-    return { ...workout, exercises }
-  })
-
   const annotatedSeries = useMemo(
     () => getVolumeSeriesForExercise(rawHistory, exerciseName, timeRange, aggregation, typeFilter),
     [rawHistory, exerciseName, timeRange, aggregation, typeFilter]
   )
-
-  const ratingTrend = useMemo(() => {
-    const sessions = history
-      .map((workout) => {
-        const exercise = workout.exercises.find(
-          (e) => normalizeExerciseName(e.name) === normalizeExerciseName(exerciseName)
-        )
-        const topWeight = exercise
-          ? exercise.sets
-              .filter((s) => isSetEligibleForStats(s))
-              .reduce((max, s) => Math.max(max, s.weight ?? 0), 0)
-          : 0
-        return { date: workout.date, rating: exercise?.rating ?? null, topWeight }
-      })
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-
-    const rated = sessions.filter((s) => s.rating === "thumbs_up" || s.rating === "thumbs_down")
-    const good = rated.filter((s) => s.rating === "thumbs_up").length
-    const rough = rated.length - good
-    const pctGood = rated.length > 0 ? Math.round((good / rated.length) * 100) : 0
-
-    let direction: "better" | "rougher" | "steady" | null = null
-    let recentPct = 0
-    let olderPct = 0
-    if (rated.length >= 4) {
-      const recentCount = Math.min(5, Math.floor(rated.length / 2))
-      const recent = rated.slice(-recentCount)
-      const older = rated.slice(0, rated.length - recentCount)
-      if (older.length > 0) {
-        const pct = (group: typeof rated) =>
-          Math.round((group.filter((s) => s.rating === "thumbs_up").length / group.length) * 100)
-        recentPct = pct(recent)
-        olderPct = pct(older)
-        const delta = recentPct - olderPct
-        direction = delta >= 15 ? "better" : delta <= -15 ? "rougher" : "steady"
-      }
-    }
-
-    const avg = (values: number[]) =>
-      values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : 0
-    const goodWeights = rated.filter((s) => s.rating === "thumbs_up" && s.topWeight > 0).map((s) => s.topWeight)
-    const roughWeights = rated.filter((s) => s.rating === "thumbs_down" && s.topWeight > 0).map((s) => s.topWeight)
-    const goodAvgWeight = Math.round(avg(goodWeights))
-    const roughAvgWeight = Math.round(avg(roughWeights))
-    const weightInsight =
-      goodWeights.length >= 2 && roughWeights.length >= 2 && Math.abs(roughAvgWeight - goodAvgWeight) >= 5
-        ? { roughHeavier: roughAvgWeight > goodAvgWeight, goodAvgWeight, roughAvgWeight }
-        : null
-
-    return { sessions, ratedCount: rated.length, good, rough, pctGood, direction, recentPct, olderPct, weightInsight }
-  }, [history, exerciseName])
 
   const chartW = 400
   const chartH = 100
@@ -431,10 +356,22 @@ export default function ExerciseHistoryPage() {
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedPoint(null)}
-                style={{ background: "none", border: "none", color: "var(--ink-50)", cursor: "pointer", fontSize: "16px", padding: "0 0 0 8px" }}
+                aria-label="Close"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--ink-50)",
+                  cursor: "pointer",
+                  width: 44,
+                  height: 44,
+                  margin: "-12px -12px 0 0",
+                  display: "grid",
+                  placeItems: "center",
+                }}
               >
-                ✕
+                <CloseIcon size={20} />
               </button>
             </div>
 
@@ -552,74 +489,6 @@ export default function ExerciseHistoryPage() {
           </div>
         )}
 
-        {/* Felt ratings trend — collapsed under a section header that already
-            carries the headline number, so the card itself can lose its own. */}
-        {ratingTrend.ratedCount > 0 && (
-          <div className="-mx-4">
-            <IosSectionHeader>Felt ratings · {ratingTrend.pctGood}% good</IosSectionHeader>
-            <IosCard>
-
-            <div style={{ display: "flex", alignItems: "baseline", gap: "16px", marginBottom: "12px" }}>
-              <div>
-                <span style={{ fontSize: "22px", fontWeight: 600, color: "var(--ink-90)", letterSpacing: "-0.02em" }}>
-                  {ratingTrend.pctGood}%
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--ink-50)", marginLeft: "6px" }}>felt good</span>
-              </div>
-              <div style={{ display: "flex", gap: "10px", fontSize: "11px" }}>
-                <span style={{ color: "rgba(52, 211, 153, 0.75)" }}>{ratingTrend.good} good</span>
-                <span style={{ color: "rgba(251, 191, 36, 0.75)" }}>{ratingTrend.rough} rough</span>
-              </div>
-            </div>
-
-            {/* Chronological timeline */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "3px", marginBottom: ratingTrend.direction || ratingTrend.weightInsight ? "12px" : 0 }}>
-              {ratingTrend.sessions.slice(-40).map((s, i) => (
-                <div
-                  key={i}
-                  title={`${formatWorkoutDate(s.date, { month: "short", day: "numeric" })} — ${
-                    s.rating === "thumbs_up" ? "Good" : s.rating === "thumbs_down" ? "Rough" : "Unrated"
-                  }`}
-                  style={{
-                    width: "8px",
-                    height: "8px",
-                    borderRadius: "var(--radius-flat)",
-                    background:
-                      s.rating === "thumbs_up"
-                        ? "rgba(52, 211, 153, 0.7)"
-                        : s.rating === "thumbs_down"
-                        ? "rgba(251, 191, 36, 0.7)"
-                        : "rgba(255, 255, 255, 0.08)",
-                  }}
-                />
-              ))}
-            </div>
-
-            {ratingTrend.direction && (
-              <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.55)", lineHeight: 1.5 }}>
-                {ratingTrend.direction === "better" && (
-                  <span style={{ color: "rgba(52, 211, 153, 0.8)" }}>Trending better</span>
-                )}
-                {ratingTrend.direction === "rougher" && (
-                  <span style={{ color: "rgba(251, 191, 36, 0.8)" }}>Trending rougher</span>
-                )}
-                {ratingTrend.direction === "steady" && <span>Holding steady</span>}
-                {ratingTrend.direction === "steady"
-                  ? ` — around ${ratingTrend.recentPct}% good lately`
-                  : ` — ${ratingTrend.recentPct}% good recently vs ${ratingTrend.olderPct}% earlier`}
-              </div>
-            )}
-
-            {ratingTrend.weightInsight && (
-              <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.45)", lineHeight: 1.5, marginTop: "4px" }}>
-                {ratingTrend.weightInsight.roughHeavier
-                  ? `Rough sessions averaged ${ratingTrend.weightInsight.roughAvgWeight} ${plural(ratingTrend.weightInsight.roughAvgWeight, "lb", "lbs")} vs ${ratingTrend.weightInsight.goodAvgWeight} ${plural(ratingTrend.weightInsight.goodAvgWeight, "lb", "lbs")} when it felt good`
-                  : `Good sessions averaged ${ratingTrend.weightInsight.goodAvgWeight} ${plural(ratingTrend.weightInsight.goodAvgWeight, "lb", "lbs")} vs ${ratingTrend.weightInsight.roughAvgWeight} ${plural(ratingTrend.weightInsight.roughAvgWeight, "lb", "lbs")} when it felt rough`}
-              </div>
-            )}
-            </IosCard>
-          </div>
-        )}
       </div>
 
       {/* Per-session history — each session is its own grouped section, headed
@@ -639,7 +508,6 @@ export default function ExerciseHistoryPage() {
           <div key={workout.id}>
             <IosSectionHeader>
               {formattedDate} · {workout.name}
-              {exercise.rating ? (exercise.rating === "thumbs_up" ? " · Felt good" : " · Felt rough") : ""}
             </IosSectionHeader>
             <IosGroup>
               {exercise.sets
@@ -647,7 +515,7 @@ export default function ExerciseHistoryPage() {
                 .map((set, idx) => (
                   <div key={idx} className="ios-row" style={{ cursor: "default" }}>
                     <span style={{ color: "var(--ink-50)", flex: "1 1 auto" }}>Set {idx + 1}</span>
-                    <span style={{ fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ fontWeight: 500 }}>
                       {set.weight} × {set.reps}
                     </span>
                   </div>

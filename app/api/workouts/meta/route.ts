@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { completedSetsIn } from "@/lib/set-counts"
 
 export async function GET(request: Request) {
   const supabase = getSupabaseAdmin()
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabase
     .from("workouts")
-    .select("id, updated_at, completed_at")
+    .select("id, updated_at, completed_at, workout_exercises(workout_sets(completed))")
     .in("id", ids)
     .eq("user_id", userId)
 
@@ -45,6 +46,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ data: data ?? [] })
+  return NextResponse.json({
+    data: (data ?? []).map(({ workout_exercises: exercises, ...workout }) => ({
+      ...workout,
+      completed_sets: exercises.reduce((sum, exercise) => sum + completedSetsIn(exercise.workout_sets), 0),
+    })),
+  })
 }
 

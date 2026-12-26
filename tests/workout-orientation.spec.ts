@@ -127,7 +127,10 @@ test.describe("Active workout: device rotation", () => {
     await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
     await expect(page.getByText("Overhead Press").first()).toBeVisible()
 
-    const weightInput = page.locator("input[type='number']").first()
+    const weightInput = page
+      .getByTestId("exercise-page")
+      .filter({ has: page.getByRole("heading", { name: "Overhead Press" }) })
+      .getByLabel("Weight, set 1")
     await weightInput.focus()
     await expect(weightInput).toBeFocused()
 

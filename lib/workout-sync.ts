@@ -51,6 +51,9 @@ async function postCommit(draft: ActiveWorkoutDraft, token: string) {
     }),
   })
 
+  // The cloud already has a fuller copy. Nothing to retry.
+  if (response.status === 409) return {}
+
   if (!response.ok) {
     const text = await response.text()
     let message = `Commit failed (${response.status})`

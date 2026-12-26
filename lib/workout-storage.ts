@@ -65,6 +65,17 @@ function canonicalizeExerciseName(name: string): string {
   return name
 }
 
+/**
+ * Early versions could save every set twice. Workouts from then are repaired
+ * as they are read. Later ones must not be: 8, 8, 7, 7 is four honest sets,
+ * and this would delete two of them for good.
+ */
+const SETS_SAVED_TWICE_UNTIL = Date.parse("2026-07-17T00:00:00Z")
+
+function mayHaveSetsTwice(workout: CompletedWorkout): boolean {
+  return Date.parse(workout.startedAt ?? workout.date) < SETS_SAVED_TWICE_UNTIL
+}
+
 function dedupeMirroredSixSets(sets: WorkoutSet[]): { sets: WorkoutSet[]; changed: boolean } {
   if (sets.length < 4 || sets.length % 2 !== 0) return { sets, changed: false }
   const isPairDup = (a: WorkoutSet, b: WorkoutSet) =>
@@ -126,9 +137,10 @@ export function getWorkoutHistory(): CompletedWorkout[] {
 
   const normalized: CompletedWorkout[] = history.map((workout) => {
     let changed = false
+    const repairSets = mayHaveSetsTwice(workout)
     const migratedExercises = workout.exercises.map((exercise) => {
       const canonicalName = canonicalizeExerciseName(exercise.name)
-      const result = dedupeMirroredSixSets(exercise.sets)
+      const result = repairSets ? dedupeMirroredSixSets(exercise.sets) : { sets: exercise.sets, changed: false }
       if (canonicalName !== exercise.name || result.changed) changed = true
       if (!result.changed && canonicalName === exercise.name) return exercise
       return {

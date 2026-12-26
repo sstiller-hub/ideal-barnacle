@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy, Pencil } from "lucide-react"
+import { CheckIcon, CopyIcon, EditIcon } from "@/components/icons"
 import { toast } from "sonner"
 import { formatExerciseName } from "@/lib/format-exercise-name"
 import { formatExerciseAsText, type TranscriptionExercise } from "@/lib/whoop-transcription"
@@ -59,10 +59,10 @@ export default function ExercisePanel({
             aria-label="Whoop exercise name"
             style={{
               width: "100%",
-              fontFamily: "var(--font-display)",
-              fontSize: "30px",
-              lineHeight: 1.05,
-              letterSpacing: "0.01em",
+              fontSize: "24px",
+              fontWeight: 500,
+              lineHeight: 1.15,
+              letterSpacing: "-0.01em",
               color: "var(--ink-95)",
               background: "transparent",
               border: "none",
@@ -95,16 +95,15 @@ export default function ExercisePanel({
             <span
               className={exercise.whoopName ? "text-ink-95" : "text-ink-70"}
               style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "30px",
-                lineHeight: 1.05,
-                letterSpacing: "0.01em",
-                textTransform: "uppercase",
+                fontSize: "24px",
+                fontWeight: 500,
+                lineHeight: 1.15,
+                letterSpacing: "-0.01em",
               }}
             >
               {exercise.whoopName ?? aktLabel}
             </span>
-            <Pencil size={12} strokeWidth={2} className="text-ink-50 shrink-0" />
+            <EditIcon size={12} strokeWidth={2} className="text-ink-50 shrink-0" />
           </button>
         )}
 
@@ -154,7 +153,7 @@ export default function ExercisePanel({
           textTransform: "uppercase",
         }}
       >
-        <Copy size={12} strokeWidth={2} />
+        <CopyIcon size={12} strokeWidth={2} />
         Copy this exercise
       </button>
 
@@ -171,7 +170,7 @@ export default function ExercisePanel({
             textTransform: "uppercase",
           }}
         >
-          <Check size={12} strokeWidth={2} />
+          <CheckIcon size={12} strokeWidth={2} />
           All sets entered
         </div>
       )}

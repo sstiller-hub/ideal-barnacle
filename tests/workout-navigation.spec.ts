@@ -196,7 +196,7 @@ test.describe("Active session: exit button", () => {
     await exitBtn.click()
 
     await expect(page).toHaveURL(/\/$/, { timeout: 10000 })
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
   })
 })
 
@@ -208,9 +208,9 @@ test.describe("Active session: FINISH button", () => {
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Bench Press")).toBeVisible()
 
-    // There are two FINISH buttons (header + bottom nav); both should be disabled
-    const finishBtns = page.getByRole("button", { name: "FINISH" })
-    await expect(finishBtns.first()).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Finish", exact: true })).toBeDisabled()
+    // Nor does the main button offer it while a set is still open.
+    await expect(page.getByTestId("cluster-action")).not.toHaveAccessibleName(/Finish/)
   })
 
   test("FINISH is enabled when all sets are done with valid data", async ({ page }) => {
@@ -218,7 +218,7 @@ test.describe("Active session: FINISH button", () => {
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Overhead Press")).toBeVisible()
 
-    const finishBtn = page.getByRole("button", { name: "FINISH" }).first()
+    const finishBtn = page.getByRole("button", { name: "Finish", exact: true })
     await expect(finishBtn).toBeEnabled()
   })
 
@@ -226,7 +226,7 @@ test.describe("Active session: FINISH button", () => {
     await seedStorage(page, { session: completeSession })
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
 
-    const finishBtn = page.getByRole("button", { name: "FINISH" }).first()
+    const finishBtn = page.getByRole("button", { name: "Finish", exact: true })
     await expect(finishBtn).toBeEnabled({ timeout: 10000 })
     await finishBtn.click()
 
@@ -237,12 +237,12 @@ test.describe("Active session: FINISH button", () => {
 // ─── Exercise navigation dots ─────────────────────────────────────────────────
 
 test.describe("Active session: exercise navigation", () => {
-  test("clicking a rail segment updates the session's current exercise index", async ({ page }) => {
+  test("tapping an exercise in the progress bar updates the session's current exercise index", async ({ page }) => {
     await seedStorage(page, { session: partialSession })
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Bench Press")).toBeVisible()
 
-    // Click the 3rd exercise's progress-rail segment (index 2)
+    // Click the 3rd exercise's block group in the progress bar (index 2)
     await page.getByRole("button", { name: /^Exercise 3 of/ }).click()
 
     await page.waitForFunction(() => {
@@ -255,13 +255,13 @@ test.describe("Active session: exercise navigation", () => {
     })
   })
 
-  test("rail shows one segment per exercise", async ({ page }) => {
+  test("the progress bar has one group per exercise", async ({ page }) => {
     // completeSession has all exercises done; uiExerciseIndex starts at 2
     await seedStorage(page, { session: completeSession })
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Overhead Press")).toBeVisible()
 
-    // One rail segment button per exercise (aria-label "Exercise N of M: …")
+    // One group per exercise (aria-label "Exercise N of M: …")
     const segments = page.getByRole("button", { name: /^Exercise \d+ of/ })
     await expect(segments).toHaveCount(routineA.exercises.length)
   })
@@ -422,7 +422,7 @@ test.describe("Active session: exercise detail navigation", () => {
     await page.goto(`/workout/session?routineId=${routineA.id}&gym=sowa`)
     await expect(page.getByText("Bench Press")).toBeVisible()
 
-    // Click the large exercise name heading (Bebas Neue h1 in the exercise card)
+    // Click the large exercise name heading (the h1 in the exercise card)
     await page.getByText("Bench Press").first().click()
 
     await expect(page).toHaveURL(/\/exercise\/Bench%20Press\?from=session/, { timeout: 10000 })

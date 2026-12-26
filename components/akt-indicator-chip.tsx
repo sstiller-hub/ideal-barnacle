@@ -15,7 +15,7 @@ export interface AktIndicatorChipProps {
    */
   indicatorId: string
   tone: IndicatorTone
-  /** Glyph/icon rendered in Archivo Narrow (`--font-label`). */
+  /** Glyph/icon rendered in the label face (`--font-label`). */
   glyph?: ReactNode
   label?: string
   /**

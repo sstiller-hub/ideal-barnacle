@@ -20,6 +20,8 @@ const routine = {
 
 async function startSession(page: Page) {
   await page.addInitScript((routineSeed) => {
+    // The set list shows every set's fields at once.
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workout_history")
     localStorage.removeItem("workoutSessions")
@@ -30,7 +32,7 @@ async function startSession(page: Page) {
   await expect(page.getByText("Overhand Row").first()).toBeVisible()
 }
 
-const setInputs = (page: Page) => page.locator('input[type="number"]:not([aria-label="Bar weight"])')
+const setInputs = (page: Page) => page.locator('input[type="number"]')
 const bar = (page: Page) => page.getByTestId("set-keyboard-bar")
 
 test("appears on focus, steps the focused field, and goes away on blur", async ({ page }) => {
@@ -39,7 +41,7 @@ test("appears on focus, steps the focused field, and goes away on blur", async (
 
   await setInputs(page).nth(0).focus()
   await expect(bar(page)).toBeVisible()
-  await expect(bar(page)).toContainText("LB")
+  await expect(bar(page)).toContainText("lb")
   await expect(page.getByTestId("kb-step-up")).toHaveText("+5")
 
   // Stepping keeps the field focused — the keyboard must not drop between taps.
@@ -54,13 +56,13 @@ test("appears on focus, steps the focused field, and goes away on blur", async (
   await expect(bar(page)).toHaveCount(0)
 })
 
-test("NEXT walks weight → reps → next set's weight; reps step by one and stay in range", async ({ page }) => {
+test("Next walks weight → reps → next set's weight; reps step by one and stay in range", async ({ page }) => {
   await startSession(page)
 
   await setInputs(page).nth(0).focus()
   await page.getByTestId("kb-next").click()
   await expect(setInputs(page).nth(1)).toBeFocused()
-  await expect(bar(page)).toContainText("REPS")
+  await expect(bar(page)).toContainText("reps")
   await expect(page.getByTestId("kb-step-up")).toHaveText("+1")
 
   await page.getByTestId("kb-step-up").click()
@@ -71,7 +73,7 @@ test("NEXT walks weight → reps → next set's weight; reps step by one and sta
 
   await page.getByTestId("kb-next").click()
   await expect(setInputs(page).nth(2)).toBeFocused()
-  await expect(bar(page)).toContainText("LB")
+  await expect(bar(page)).toContainText("lb")
 
   // Last field of the last set: nothing to advance to.
   await page.getByTestId("kb-next").click()
@@ -79,7 +81,7 @@ test("NEXT walks weight → reps → next set's weight; reps step by one and sta
   await expect(page.getByTestId("kb-next")).toHaveCount(0)
 })
 
-test("LOG SET commits the set from the keyboard and starts rest", async ({ page }) => {
+test("Log set commits the set from the keyboard and starts rest", async ({ page }) => {
   await startSession(page)
 
   await setInputs(page).nth(0).focus()

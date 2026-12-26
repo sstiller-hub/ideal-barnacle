@@ -27,6 +27,7 @@ test("rest after an exercise's last set uses the learned transition time", async
   await page.addInitScript(
     ({ routineSeed, samples }) => {
       if (localStorage.getItem("__transition_seeded") === "true") return
+      localStorage.setItem("akt_cluster_layout_v1", "sets")
       localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
       localStorage.removeItem("workoutSessions")
       localStorage.removeItem("workoutSets")
@@ -52,7 +53,7 @@ test("rest after an exercise's last set uses the learned transition time", async
   await page.locator('button[aria-label="Complete Set"]:not([disabled])').first().click()
 
   await expect(page.getByRole("button", { name: /skip rest/i })).toBeVisible()
-  const pill = page.locator("text=/^\\d+:\\d{2}$/").first()
+  const pill = page.getByRole("timer")
   // 2:00 learned for Row → Bench instead of the static 5:00.
   await expect(pill).toHaveText(/^(2:00|1:5\d)$/)
 

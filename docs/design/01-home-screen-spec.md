@@ -1,5 +1,7 @@
 # Home Screen Redesign — "One ledger, three horizons"
 
+> **Superseded.** Home was rebuilt; see `05-cluster-design-language.md` §5. Kept for the reasoning behind the day states.
+
 **Target:** `app/page.tsx` (the only file with layout changes; shared components from `docs/design/00-ledger-design-language.md` must exist first).
 **Mockup:** https://claude.ai/code/artifact/4e24a822-ffe2-4fb6-96ff-3e7aaeac184b
 

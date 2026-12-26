@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { Check, Minus, Plus } from "lucide-react"
+import { CheckIcon, MinusIcon, PlusIcon } from "@/components/icons"
 
 export function ExerciseCardPreview() {
   return (
@@ -14,27 +14,27 @@ export function ExerciseCardPreview() {
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" className="h-9 w-9 bg-transparent">
-                <Minus className="h-4 w-4" />
+                <MinusIcon className="h-4 w-4" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-2xl font-semibold">50</div>
                 <div className="text-xs text-muted-foreground">lbs</div>
               </div>
               <Button variant="outline" size="icon" className="h-9 w-9 bg-transparent">
-                <Plus className="h-4 w-4" />
+                <PlusIcon className="h-4 w-4" />
               </Button>
             </div>
 
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" className="h-9 w-9 bg-transparent">
-                <Minus className="h-4 w-4" />
+                <MinusIcon className="h-4 w-4" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-2xl font-semibold">0</div>
                 <div className="text-xs text-muted-foreground">reps</div>
               </div>
               <Button variant="outline" size="icon" className="h-9 w-9 bg-transparent">
-                <Plus className="h-4 w-4" />
+                <PlusIcon className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -53,7 +53,7 @@ export function ExerciseCardPreview() {
 
           <div className="flex items-center gap-2 mt-3">
             <Button size="icon" className="h-9 w-9 bg-orange-500 hover:bg-orange-600">
-              <Check className="h-5 w-5" />
+              <CheckIcon className="h-5 w-5" />
             </Button>
           </div>
         </div>
@@ -72,34 +72,34 @@ export function ExerciseCardPreview() {
             {/* Weight control */}
             <div className="flex items-center gap-1 rounded-lg border bg-background px-2 py-1.5">
               <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Minus className="h-3 w-3" />
+                <MinusIcon className="h-3 w-3" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-lg font-semibold leading-none">50</div>
                 <div className="text-[10px] text-muted-foreground">lbs</div>
               </div>
               <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Plus className="h-3 w-3" />
+                <PlusIcon className="h-3 w-3" />
               </Button>
             </div>
 
             {/* Reps control */}
             <div className="flex items-center gap-1 rounded-lg border bg-background px-2 py-1.5">
               <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Minus className="h-3 w-3" />
+                <MinusIcon className="h-3 w-3" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-lg font-semibold leading-none">12</div>
                 <div className="text-[10px] text-muted-foreground">reps</div>
               </div>
               <Button variant="ghost" size="icon" className="h-6 w-6">
-                <Plus className="h-3 w-3" />
+                <PlusIcon className="h-3 w-3" />
               </Button>
             </div>
 
             {/* Checkmark */}
             <Button size="icon" className="h-8 w-8 bg-orange-500 hover:bg-orange-600">
-              <Check className="h-4 w-4" />
+              <CheckIcon className="h-4 w-4" />
             </Button>
           </div>
 
@@ -125,13 +125,13 @@ export function ExerciseCardPreview() {
 
             <div className="flex flex-1 items-center gap-1 rounded-md border bg-background px-1.5 py-1">
               <Button variant="ghost" size="icon" className="h-5 w-5">
-                <Minus className="h-3 w-3" />
+                <MinusIcon className="h-3 w-3" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-base font-semibold leading-none">50</div>
               </div>
               <Button variant="ghost" size="icon" className="h-5 w-5">
-                <Plus className="h-3 w-3" />
+                <PlusIcon className="h-3 w-3" />
               </Button>
             </div>
 
@@ -139,18 +139,18 @@ export function ExerciseCardPreview() {
 
             <div className="flex flex-1 items-center gap-1 rounded-md border bg-background px-1.5 py-1">
               <Button variant="ghost" size="icon" className="h-5 w-5">
-                <Minus className="h-3 w-3" />
+                <MinusIcon className="h-3 w-3" />
               </Button>
               <div className="flex-1 text-center">
                 <div className="text-base font-semibold leading-none">12</div>
               </div>
               <Button variant="ghost" size="icon" className="h-5 w-5">
-                <Plus className="h-3 w-3" />
+                <PlusIcon className="h-3 w-3" />
               </Button>
             </div>
 
             <Button size="icon" className="h-7 w-7 bg-orange-500 hover:bg-orange-600">
-              <Check className="h-3.5 w-3.5" />
+              <CheckIcon className="h-3.5 w-3.5" />
             </Button>
           </div>
 

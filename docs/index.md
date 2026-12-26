@@ -27,7 +27,7 @@ Where a note appears is decided by `scope`:
 | --- | --- | --- |
 | `exercise` | `lower(trim(exercise name))` | On that exercise's page in the active workout, above the set list |
 | `workout` | `lower(trim(workout name))` | Once at the top of the session it belongs to |
-| `global` | `null` | The pre-workout (Home) screen only — never inside a session |
+| `global` | `null` | Nowhere. Home used to show these; they were taken off because standing reminders crowded it out |
 
 `kind` is one of `target`, `change`, `flag`, `reminder` and only sets the pill.
 `body` is the line you read at a glance; `detail` is the optional expansion

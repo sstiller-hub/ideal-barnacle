@@ -2,16 +2,23 @@
 
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { Clock, House, Settings } from "lucide-react"
+import { HistoryIcon, HomeIcon, SettingsIcon } from "@/components/icons"
+import { motion } from "motion/react"
+import { SPRINGS } from "@/lib/motion"
 import { getPageScrollTop } from "@/lib/portrait-lock"
 
 type TabId = "home" | "history" | "settings"
 
-const TABS: { id: TabId; href: string; label: string; Icon: typeof House }[] = [
-  { id: "home", href: "/", label: "Home", Icon: House },
-  { id: "history", href: "/history", label: "History", Icon: Clock },
-  { id: "settings", href: "/settings", label: "Settings", Icon: Settings },
+const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
+  { id: "home", href: "/", label: "Home", Icon: HomeIcon },
+  { id: "history", href: "/history", label: "History", Icon: HistoryIcon },
+  { id: "settings", href: "/settings", label: "Settings", Icon: SettingsIcon },
 ]
+
+// Each root mounts its own tab bar, so the previous selection has to outlive
+// the component for the pill to slide on from where it was. Null until the
+// first bar has mounted: a cold start shows the pill in place, not arriving.
+let lastSelectedIndex: number | null = null
 
 /**
  * Floating glass tab bar for the three roots (Home, History, Settings).
@@ -35,6 +42,13 @@ export function IosTabBar({ active }: { active?: TabId }) {
         ? "settings"
         : "home")
 
+  const selectedIndex = TABS.findIndex((tab) => tab.id === current)
+  const [startIndex] = useState(() => lastSelectedIndex ?? selectedIndex)
+
+  useEffect(() => {
+    lastSelectedIndex = selectedIndex
+  }, [selectedIndex])
+
   useEffect(() => {
     const onScroll = () => {
       const y = getPageScrollTop()
@@ -54,15 +68,30 @@ export function IosTabBar({ active }: { active?: TabId }) {
       className="ios-glass fixed z-[90] flex"
       aria-label="Primary"
       style={{
-        left: "50%",
+        left: "calc(50% + var(--safe-shift))",
         bottom: "calc(36px + var(--safe-bottom))",
         transform: "translateX(-50%)",
         padding: "5px",
-        gap: "4px",
         borderRadius: "999px",
         transition: "padding var(--duration-base) var(--ease-theatre)",
       }}
     >
+      {/* Tabs are equal widths, so one step is exactly the pill's own width. */}
+      <motion.span
+        aria-hidden="true"
+        initial={{ x: `${startIndex * 100}%` }}
+        animate={{ x: `${selectedIndex * 100}%` }}
+        transition={SPRINGS.snap}
+        style={{
+          position: "absolute",
+          top: "5px",
+          bottom: "5px",
+          left: "5px",
+          width: `calc((100% - 10px) / ${TABS.length})`,
+          borderRadius: "999px",
+          background: "var(--ink-15)",
+        }}
+      />
       {TABS.map(({ id, href, label, Icon }) => {
         const selected = id === current
         return (
@@ -72,17 +101,17 @@ export function IosTabBar({ active }: { active?: TabId }) {
             onClick={() => router.push(href)}
             aria-label={label}
             aria-current={selected ? "page" : undefined}
-            className="flex items-center justify-center"
+            className="relative flex items-center justify-center"
             style={{
-              width: compact ? "50px" : "62px",
+              width: compact ? "52px" : "64px",
               height: compact ? "46px" : "54px",
               borderRadius: "999px",
               border: "none",
-              background: selected ? "var(--ink-15)" : "transparent",
+              background: "transparent",
               color: selected ? "#fff" : "var(--ink-50)",
               cursor: "pointer",
               transition:
-                "width var(--duration-base) var(--ease-theatre), height var(--duration-base) var(--ease-theatre), background var(--duration-fast), color var(--duration-fast)",
+                "width var(--duration-base) var(--ease-theatre), height var(--duration-base) var(--ease-theatre), color var(--duration-fast)",
             }}
           >
             <Icon size={compact ? 22 : 26} strokeWidth={1.8} />

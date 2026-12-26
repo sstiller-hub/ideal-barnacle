@@ -18,6 +18,7 @@ const routine = {
 test("starts rest timer after completing a set", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -36,7 +37,7 @@ test("starts rest timer after completing a set", async ({ page }) => {
   const skipRest = page.getByRole("button", { name: /skip/i })
   await expect(skipRest).toBeVisible()
 
-  const pill = page.locator("text=/^\\d+:\\d{2}$/").first()
+  const pill = page.getByRole("timer")
   const initial = (await pill.textContent()) || ""
   await page.waitForTimeout(1200)
   const next = (await pill.textContent()) || ""
@@ -48,6 +49,7 @@ test("starts rest timer after completing a set", async ({ page }) => {
 test("rest timer persists after reload", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -82,7 +84,7 @@ test("rest timer persists after reload", async ({ page }) => {
   fs.writeFileSync(outputPath, JSON.stringify(storageSnapshot, null, 2))
   await expect(page.getByRole("button", { name: /skip/i })).toBeVisible({ timeout: 15000 })
 
-  const pill = page.locator("text=/^\\d+:\\d{2}$/").first()
+  const pill = page.getByRole("timer")
   const initial = (await pill.textContent()) || ""
   await page.waitForTimeout(1200)
   const next = (await pill.textContent()) || ""
@@ -94,6 +96,7 @@ test("rest timer persists after reload", async ({ page }) => {
 test("rest timer restarts when a set is unchecked and checked again", async ({ page }) => {
   await page.addInitScript((routineSeed) => {
     if (localStorage.getItem("__rest_timer_seeded") === "true") return
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workoutSessions")
     localStorage.removeItem("workoutSets")
@@ -118,9 +121,9 @@ test("rest timer restarts when a set is unchecked and checked again", async ({ p
     return Number(match[1]) * 60 + Number(match[2])
   }
 
-  const firstCycleValue = (await page.locator("text=/^\\d+:\\d{2}$/").first().textContent()) || ""
+  const firstCycleValue = (await page.getByRole("timer").textContent()) || ""
   await page.waitForTimeout(2100)
-  const laterFirstCycleValue = (await page.locator("text=/^\\d+:\\d{2}$/").first().textContent()) || ""
+  const laterFirstCycleValue = (await page.getByRole("timer").textContent()) || ""
   expect(laterFirstCycleValue).not.toBe(firstCycleValue)
   const laterFirstCycleSeconds = toSeconds(laterFirstCycleValue)
   expect(laterFirstCycleSeconds).not.toBeNull()
@@ -128,7 +131,7 @@ test("rest timer restarts when a set is unchecked and checked again", async ({ p
   await page.getByRole("button", { name: "Mark Set Incomplete" }).first().click()
   await page.getByRole("button", { name: "Complete Set" }).first().click()
 
-  const secondCycleValue = (await page.locator("text=/^\\d+:\\d{2}$/").first().textContent()) || ""
+  const secondCycleValue = (await page.getByRole("timer").textContent()) || ""
   const secondCycleSeconds = toSeconds(secondCycleValue)
   expect(secondCycleSeconds).not.toBeNull()
   expect(secondCycleSeconds!).toBeGreaterThanOrEqual(laterFirstCycleSeconds!)

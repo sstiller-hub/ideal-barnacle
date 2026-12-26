@@ -33,17 +33,27 @@ const center = async (locator: ReturnType<Page["locator"]>) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-// Enough logged today that Home is taller than the screen.
+// Enough logged that History is taller than the screen.
 const seedHistory = (page: Page) =>
   page.addInitScript(() => {
-    localStorage.setItem("workout_history", JSON.stringify([{
-      id: "w1", name: "Lock Workout", date: new Date().toISOString(), duration: 1800,
+    localStorage.setItem("workout_history", JSON.stringify([0, 1, 2, 3].map((week) => ({
+      id: `w${week}`, name: "Lock Workout", date: new Date(Date.now() - week * 7 * 86400000).toISOString(), duration: 1800,
       exercises: Array.from({ length: 10 }, (_, i) => ({
         id: `x${i}`, name: `Exercise ${i}`, targetSets: 3, targetReps: "8",
         sets: [0, 1, 2].map(() => ({ weight: 100, reps: 8, completed: true })),
       })),
       stats: { totalSets: 30, completedSets: 30, totalVolume: 24000, totalReps: 240 },
-    }]))
+    }))))
+  })
+
+const seedRoutine = (page: Page) =>
+  page.addInitScript(() => {
+    const names = ["Bench Press", "Pull Up", "Overhead Press"]
+    const now = new Date().toISOString()
+    localStorage.setItem("workout_routines_v2", JSON.stringify([
+      { id: "lock-r", name: "Lock Routine", description: "", estimatedTime: "30 min", category: "Test", createdAt: now, updatedAt: now,
+        exercises: names.map((name, i) => ({ id: `e${i}`, name, type: "strength", targetSets: 2, targetReps: "6-8", notes: "" })) },
+    ]))
   })
 
 const rotated = (page: Page) => page.locator(".portrait-lock-rotated")
@@ -62,9 +72,9 @@ for (const turn of [
       await setAngle(page, turn.angle)
     })
 
-    test("Home scrolls and the tab bar stays put", async ({ page }) => {
+    test("History scrolls and the tab bar stays put", async ({ page }) => {
       await seedHistory(page)
-      await page.goto("/")
+      await page.goto("/history")
       await expect(rotated(page)).toBeVisible()
       const nav = page.getByRole("navigation", { name: "Primary" })
       await expect(nav).toBeVisible()
@@ -96,27 +106,49 @@ for (const turn of [
       await expect(row).toHaveCSS("transform", "matrix(1, 0, 0, 1, -84, 0)")
     })
 
+    test("Home is one narrow column, and a swipe across it changes the view", async ({ page }) => {
+      await seedHistory(page)
+      await page.goto("/")
+      await expect(rotated(page)).toBeVisible()
+      const home = page.locator(".home-screen")
+      await expect(home).toBeVisible()
+      // One column, as on a phone held upright, not the wide-screen pair.
+      expect(await home.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(1)
+      expect(await home.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(LANDSCAPE.height)
+
+      const view = (name: string) => page.getByRole("group", { name: "View" }).getByRole("button", { name })
+      const stage = await center(page.getByTestId("face-stage"))
+      await touchDrag(page, stage, { x: turn.left.x * 130, y: turn.left.y * 130 })
+      await expect(view("Week")).toHaveAttribute("aria-pressed", "true")
+    })
+
+    test("the workout fits the rotated screen", async ({ page }) => {
+      await seedRoutine(page)
+      await page.goto("/workout/session?routineId=lock-r&gym=sowa")
+      await expect(rotated(page)).toBeVisible()
+      const main = page.locator("main.cluster-shell")
+      expect(await main.evaluate((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight])).toEqual([
+        LANDSCAPE.height,
+        LANDSCAPE.width,
+      ])
+      await page.getByRole("button", { name: /^Increase weight/ }).click()
+      await expect(page.getByTestId("cluster-action")).toBeInViewport({ ratio: 1 })
+    })
+
     test("exercises can be dragged into a new order", async ({ page }) => {
-      await page.addInitScript(() => {
-        const names = ["Bench Press", "Pull Up", "Overhead Press"]
-        const now = new Date().toISOString()
-        localStorage.setItem("workout_routines_v2", JSON.stringify([
-          { id: "lock-r", name: "Lock Routine", description: "", estimatedTime: "30 min", category: "Test", createdAt: now, updatedAt: now,
-            exercises: names.map((name, i) => ({ id: `e${i}`, name, type: "strength", targetSets: 2, targetReps: "6-8", notes: "" })) },
-        ]))
-      })
+      await seedRoutine(page)
       await page.goto("/workout/session?routineId=lock-r&gym=sowa")
       await expect(rotated(page)).toBeVisible()
       await page.getByRole("button", { name: "Reorder exercises" }).click()
-      const handles = page.getByRole("button", { name: /^Drag to reorder/ })
+      const handles = page.getByRole("button", { name: /^Move / })
       await expect(handles).toHaveCount(3)
       await page.waitForTimeout(800) // sheet spring
 
       const first = await center(handles.nth(0))
       const second = await center(handles.nth(1))
       await touchDrag(page, first, { x: (second.x - first.x) * turn.rowsToSwap, y: 0 })
-      await expect(handles.nth(0)).toHaveAccessibleName("Drag to reorder Pull Up")
-      await expect(handles.nth(1)).toHaveAccessibleName("Drag to reorder Bench Press")
+      await expect(handles.nth(0)).toHaveAccessibleName(/^Move Pull Up, 1 of 3/)
+      await expect(handles.nth(1)).toHaveAccessibleName(/^Move Bench Press, 2 of 3/)
     })
   })
 }
@@ -130,13 +162,15 @@ test("dialogs open inside the rotated app", async ({ page }) => {
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toBeVisible()
   expect(await dialog.evaluate((el) => Boolean(el.closest(".portrait-lock-rotated")))).toBe(true)
+  // With a margin either side, as on a phone held upright.
+  expect(await dialog.evaluate((el) => (el as HTMLElement).offsetWidth)).toBeLessThanOrEqual(LANDSCAPE.height - 32)
 })
 
 test("the scroll position survives turning the phone and back", async ({ page }) => {
   test.slow()
   await page.setViewportSize(PORTRAIT)
   await seedHistory(page)
-  await page.goto("/")
+  await page.goto("/history")
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible()
   await expect.poll(() => page.evaluate(() => { window.scrollTo(0, 100); return window.scrollY })).toBe(100)
   // Let the scroll event fire before the turn, as it always has on a real phone.

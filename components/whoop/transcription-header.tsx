@@ -1,4 +1,4 @@
-import { X } from "lucide-react"
+import { CloseIcon } from "@/components/icons"
 
 type TranscriptionHeaderProps = {
   workoutName: string
@@ -22,7 +22,13 @@ export default function TranscriptionHeader({
   return (
     <div
       className="sticky top-0 z-10"
-      style={{ background: "rgba(10, 10, 12, 0.92)", backdropFilter: "blur(8px)" }}
+      style={{
+        background: "rgba(10, 10, 12, 0.92)",
+        backdropFilter: "blur(8px)",
+        // The bar itself runs to both edges, whatever is held clear beside it.
+        margin: "0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left))",
+        padding: "0 var(--safe-right) 0 var(--safe-left)",
+      }}
     >
       <div
         className="max-w-2xl mx-auto px-4 pb-2 flex items-start justify-between gap-4"
@@ -49,9 +55,7 @@ export default function TranscriptionHeader({
           <span
             className="text-ink-50"
             style={{
-              fontFamily: "var(--font-mono)",
               fontSize: "12px",
-              fontVariantNumeric: "tabular-nums",
             }}
           >
             {exerciseOrdinal}/{exerciseTotal}
@@ -63,7 +67,7 @@ export default function TranscriptionHeader({
             style={{ background: "transparent", border: "none", padding: "4px", cursor: "pointer" }}
             aria-label="Close Whoop transcription"
           >
-            <X size={16} strokeWidth={2} />
+            <CloseIcon size={16} strokeWidth={2} />
           </button>
         </div>
       </div>

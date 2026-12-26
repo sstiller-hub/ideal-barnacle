@@ -21,17 +21,17 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import {
-  Upload,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  CalendarDays,
-  ChevronRight,
-  Database,
-  Dumbbell,
-  Palette,
-  Smartphone,
-} from "lucide-react"
+  AppearanceIcon,
+  CalendarIcon,
+  DataIcon,
+  DeviceIcon,
+  ErrorIcon,
+  ForwardIcon,
+  SuccessIcon,
+  TrainingIcon,
+  UploadIcon,
+  WarningIcon,
+} from "@/components/icons"
 import { supabase } from "@/lib/supabase"
 import type { User } from "@supabase/supabase-js"
 import { useTheme } from "next-themes"
@@ -261,7 +261,7 @@ export default function SettingsPage() {
       {/* Group 1 — how training itself behaves. */}
       <IosGroup hasIcons style={{ marginTop: "20px" }}>
         <SettingsSection
-          icon={<Palette size={17} strokeWidth={1.8} />}
+          icon={<AppearanceIcon size={17} strokeWidth={1.8} />}
           title="APPEARANCE & DEFAULTS"
           isExpanded={expandedSections.includes("appearance")}
           onToggle={() => toggleSection("appearance")}
@@ -316,7 +316,7 @@ export default function SettingsPage() {
         </SettingsSection>
 
         <SettingsSection
-          icon={<CalendarDays size={17} strokeWidth={1.8} />}
+          icon={<CalendarIcon size={17} strokeWidth={1.8} />}
           title="SCHEDULE & PROGRAMS"
           isExpanded={expandedSections.includes("schedule")}
           onToggle={() => toggleSection("schedule")}
@@ -334,7 +334,7 @@ export default function SettingsPage() {
         </SettingsSection>
 
         <SettingsSection
-          icon={<Dumbbell size={17} strokeWidth={1.8} />}
+          icon={<TrainingIcon size={17} strokeWidth={1.8} />}
           title="TRAINING"
           isExpanded={expandedSections.includes("training")}
           onToggle={() => toggleSection("training")}
@@ -372,7 +372,7 @@ export default function SettingsPage() {
       {/* Group 2 — what the app holds and what it runs on. */}
       <IosGroup hasIcons style={{ marginTop: "20px" }}>
         <SettingsSection
-          icon={<Database size={17} strokeWidth={1.8} />}
+          icon={<DataIcon size={17} strokeWidth={1.8} />}
           title="DATA & INTEGRATIONS"
           isExpanded={expandedSections.includes("data")}
           onToggle={() => toggleSection("data")}
@@ -414,7 +414,7 @@ export default function SettingsPage() {
               onClick={handleImportCsv}
               disabled={!csvFile || importing}
             >
-              <Upload size={16} strokeWidth={2} />
+              <UploadIcon size={16} strokeWidth={2} />
               {importing ? "Importing…" : "Import workouts"}
             </button>
 
@@ -426,14 +426,14 @@ export default function SettingsPage() {
                 </div>
                 <div className="ios-panel__stat">
                   <span className="inline-flex items-center" style={{ gap: "6px" }}>
-                    <CheckCircle2 size={14} style={{ color: "var(--good-ink)" }} /> Sessions created
+                    <SuccessIcon size={14} style={{ color: "var(--good-ink)" }} /> Sessions created
                   </span>
                   <span style={{ color: "var(--good-ink)" }}>{importResult.sessionsCreated}</span>
                 </div>
                 {importResult.duplicatesSkipped > 0 && (
                   <div className="ios-panel__stat">
                     <span className="inline-flex items-center" style={{ gap: "6px" }}>
-                      <AlertCircle size={14} style={{ color: "var(--warn-ink)" }} /> Duplicates skipped
+                      <WarningIcon size={14} style={{ color: "var(--warn-ink)" }} /> Duplicates skipped
                     </span>
                     <span style={{ color: "var(--warn-ink)" }}>{importResult.duplicatesSkipped}</span>
                   </div>
@@ -441,7 +441,7 @@ export default function SettingsPage() {
                 {importResult.errors.length > 0 && (
                   <div className="ios-panel__stat" style={{ flexDirection: "column", alignItems: "flex-start" }}>
                     <span className="inline-flex items-center" style={{ gap: "6px", color: "var(--warn)" }}>
-                      <XCircle size={14} /> Errors
+                      <ErrorIcon size={14} /> Errors
                     </span>
                     <ul style={{ fontSize: "12px", color: "var(--ink-70)", marginTop: "4px" }}>
                       {importResult.errors.map((error, idx) => (
@@ -488,7 +488,7 @@ export default function SettingsPage() {
         </SettingsSection>
 
         <SettingsSection
-          icon={<Smartphone size={17} strokeWidth={1.8} />}
+          icon={<DeviceIcon size={17} strokeWidth={1.8} />}
           title="ABOUT & DEVICE"
           isExpanded={expandedSections.includes("about")}
           onToggle={() => toggleSection("about")}
@@ -583,7 +583,7 @@ function SettingsSection({
       <button type="button" className="ios-row" onClick={onToggle} aria-expanded={isExpanded}>
         <span className="ios-tile">{icon}</span>
         <span style={{ flex: "1 1 auto", minWidth: 0 }}>{label}</span>
-        <ChevronRight
+        <ForwardIcon
           size={18}
           strokeWidth={2}
           className="ios-row__chevron transition-transform duration-base"

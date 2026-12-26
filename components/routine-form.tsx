@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import { MinusCircle, Plus } from "lucide-react"
+import { PlusIcon, RemoveIcon } from "@/components/icons"
 import { plural } from "@/lib/utils"
 import type { RoutineExercise } from "@/lib/routine-storage"
 import { IosNavPage } from "@/components/ios/nav-bar"
@@ -124,7 +124,7 @@ export default function RoutineForm({ title, backLabel, onBack, initial, onSave 
                     aria-label={`Remove ${exercise.name}`}
                     onClick={() => setExercises(exercises.filter((e) => e.id !== exercise.id))}
                   >
-                    <MinusCircle size={20} strokeWidth={1.8} />
+                    <RemoveIcon size={20} strokeWidth={1.8} />
                   </button>
                 }
               />
@@ -168,7 +168,7 @@ export default function RoutineForm({ title, backLabel, onBack, initial, onSave 
           <IosActionRow
             label={
               <span className="inline-flex items-center" style={{ gap: "6px" }}>
-                <Plus size={16} strokeWidth={2.4} /> Add to routine
+                <PlusIcon size={16} strokeWidth={2.4} /> Add to routine
               </span>
             }
             onClick={addExercise}

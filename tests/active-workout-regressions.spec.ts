@@ -42,11 +42,26 @@ const buildHistory = (weight: number, reps: number, bestSet?: { weight: number; 
   },
 ]
 
-const seedBaseStorage = (page: any, options?: { history?: any[]; session?: any }) =>
+// Opens on the set list by default, where every set's fields are on screen.
+const seedBaseStorage = (
+  page: any,
+  options?: { history?: any[]; session?: any; layout?: "gauges" | "sets" },
+) =>
   page.addInitScript(
-    ({ routineSeed, historySeed, sessionSeed }: { routineSeed: any; historySeed: any; sessionSeed: any }) => {
+    ({
+      routineSeed,
+      historySeed,
+      sessionSeed,
+      layoutSeed,
+    }: {
+      routineSeed: any
+      historySeed: any
+      sessionSeed: any
+      layoutSeed: string
+    }) => {
       if (localStorage.getItem("__pw_seeded") === "true") return
       localStorage.clear()
+      localStorage.setItem("akt_cluster_layout_v1", layoutSeed)
       localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
       if (historySeed) {
         localStorage.setItem("workout_history", JSON.stringify(historySeed))
@@ -57,8 +72,23 @@ const seedBaseStorage = (page: any, options?: { history?: any[]; session?: any }
       }
       localStorage.setItem("__pw_seeded", "true")
     },
-    { routineSeed: routine, historySeed: options?.history, sessionSeed: options?.session }
+    {
+      routineSeed: routine,
+      historySeed: options?.history,
+      sessionSeed: options?.session,
+      layoutSeed: options?.layout ?? "sets",
+    },
   )
+
+const openOptions = async (page: any) => {
+  await page.getByRole("button", { name: "Exercise options" }).click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+}
+
+const closeOptions = async (page: any) => {
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+}
 
 test("Home shows sets remaining for active workout", async ({ page }) => {
   const session = {
@@ -96,8 +126,8 @@ test("Home shows sets remaining for active workout", async ({ page }) => {
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByText(/in progress · 3 sets left/i)).toBeVisible()
-  await expect(page.getByText("SETS LEFT", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("face-sub")).toHaveText("In progress, 3 sets left")
+  await expect(page.getByTestId("face-stage")).toContainText("sets left")
 })
 
 test("Home treats legacy active status as resumable session", async ({ page }) => {
@@ -125,8 +155,8 @@ test("Home treats legacy active status as resumable session", async ({ page }) =
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("Home treats missing status as resumable when session has no end time", async ({ page }) => {
@@ -153,8 +183,8 @@ test("Home treats missing status as resumable when session has no end time", asy
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("Home shows resume for active session started yesterday", async ({ page }) => {
@@ -183,8 +213,8 @@ test("Home shows resume for active session started yesterday", async ({ page }) 
   }
   await seedBaseStorage(page, { session })
   await page.goto("/")
-  await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Discard Active Workout" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Discard workout" })).toBeVisible()
 })
 
 test("completed set persists after reload", async ({ page }) => {
@@ -218,7 +248,7 @@ test("completed set persists after reload", async ({ page }) => {
   await expect(page.locator('button[aria-label="Mark Set Incomplete"]')).toBeVisible({ timeout: 15000 })
 })
 
-test("shows PR chip in active workout set row", async ({ page }) => {
+test("a personal best is called out on the set", async ({ page }) => {
   await seedBaseStorage(page, { history: buildHistory(100, 8) })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
@@ -227,7 +257,7 @@ test("shows PR chip in active workout set row", async ({ page }) => {
   await weightInput.fill("110")
   await repsInput.fill("8")
 
-  await expect(page.getByText(/PR ·/)).toBeVisible()
+  await expect(page.getByText("Personal best")).toBeVisible()
 })
 
 test("lighter than last shows the reps that still beat last time's volume", async ({ page }) => {
@@ -241,21 +271,22 @@ test("lighter than last shows the reps that still beat last time's volume", asyn
 
   // 100 × 8 = 800; at 90 lb it takes 9 reps (810) to out-lift it.
   // The all-time best set is 110 × 10 = 1,100: 13 reps at 90 lb.
-  await expect(page.getByTestId("lighter-target")).toHaveText("9 REPS BEATS LAST · 13 PR")
+  await expect(page.getByTestId("lighter-target")).toHaveText("9 reps to beat it")
+  await expect(page.getByText("Last 100 × 8, 13 for a best")).toBeVisible()
   await page.getByTestId("lighter-target").click()
   await expect(repsInput).toHaveValue("9")
-  await expect(page.getByText("+10 LB VOL")).toBeVisible()
+  await expect(page.getByText("+10 lb volume")).toBeVisible()
 })
 
-test("lighter set that out-lifts last time gets a volume chip, not RECOVERY", async ({ page }) => {
-  await seedBaseStorage(page, { history: buildHistory(100, 8, { weight: 110, reps: 10 }) })
+test("lighter set that out-lifts last time counts as a gain, not a recovery set", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8, { weight: 110, reps: 10 }), layout: "gauges" })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
   await page.locator('input[type="number"]').nth(0).fill("80")
   await page.locator('input[type="number"]').nth(1).fill("11")
 
-  await expect(page.getByText("+80 LB VOL")).toBeVisible()
-  await expect(page.getByText("RECOVERY")).toHaveCount(0)
+  await expect(page.getByText("+80 lb volume")).toBeVisible()
+  await expect(page.getByText("Recovery set")).toHaveCount(0)
 })
 
 test("GO LIGHTER drops 5 lb and fills reps that beat last time's volume", async ({ page }) => {
@@ -290,32 +321,36 @@ test("GO LIGHTER follows the equipment's 10 lb step learned from the log", async
   await seedBaseStorage(page, { history })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
-  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
+  await openOptions(page)
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10 lb")
+  await closeOptions(page)
   const weightInput = page.locator('input[type="number"]').nth(0)
   const repsInput = page.locator('input[type="number"]').nth(1)
   await weightInput.fill("100")
   await repsInput.fill("8")
 
-  await expect(page.getByTestId("go-lighter")).toHaveText("GO LIGHTER · 90")
+  await expect(page.getByTestId("go-lighter")).toHaveText("Lighter: 90")
   await page.getByTestId("go-lighter").click()
   await expect(weightInput).toHaveValue("90")
   await expect(repsInput).toHaveValue("9")
 })
 
-test("picking a step on the STEP chip changes GO LIGHTER", async ({ page }) => {
+test("picking a weight step in the options changes GO LIGHTER", async ({ page }) => {
   await seedBaseStorage(page, { history: buildHistory(100, 8) })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
-  await expect(page.getByTestId("weight-step-value")).toHaveText("±5")
+  await openOptions(page)
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±5 lb")
   await page.getByTestId("weight-step-chip").locator("select").selectOption("10")
-  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10 lb")
+  await closeOptions(page)
 
   await page.locator('input[type="number"]').nth(0).fill("100")
   await page.locator('input[type="number"]').nth(1).fill("8")
-  await expect(page.getByTestId("go-lighter")).toHaveText("GO LIGHTER · 90")
+  await expect(page.getByTestId("go-lighter")).toHaveText("Lighter: 90")
 })
 
-test("a weight-stack machine has no Plates chip and uses the photo's step", async ({ page }) => {
+test("a weight-stack machine has no plate options and uses the photo's step", async ({ page }) => {
   await seedBaseStorage(page, { history: buildHistory(100, 8) })
   // After the base seed, which clears storage first.
   await page.addInitScript(() => {
@@ -338,27 +373,30 @@ test("a weight-stack machine has no Plates chip and uses the photo's step", asyn
   })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
-  await expect(page.getByTestId("weight-step-value")).toHaveText("±10")
-  // Row is the stack machine; the bench page next to it still has Plates.
-  await expect(page.getByTestId("exercise-page").first().getByTestId("plates-chip")).toHaveCount(0)
-  await expect(page.getByTestId("exercise-page").nth(1).getByTestId("plates-chip")).toHaveCount(1)
+  await openOptions(page)
+  await expect(page.getByTestId("weight-step-value")).toHaveText("±10 lb")
+  // Row is the stack machine; the bench next to it still has plates.
+  await expect(page.getByRole("switch", { name: "Show plates" })).toHaveCount(0)
+  await closeOptions(page)
+  await page.getByRole("button", { name: /^Exercise 2 of 2/ }).click()
+  await openOptions(page)
+  await expect(page.getByRole("switch", { name: "Show plates" })).toBeVisible()
 })
 
-test("shows RECOVERY chip when below last performance with no volume target", async ({ page }) => {
-  await seedBaseStorage(page, { history: buildHistory(100, 8) })
+test("below last performance with no volume target reads as a recovery set", async ({ page }) => {
+  await seedBaseStorage(page, { history: buildHistory(100, 8), layout: "gauges" })
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
   // 30 lb would need 27 reps to beat 800 — past the cap, so no target.
   await page.locator('input[type="number"]').nth(0).fill("30")
   await page.locator('input[type="number"]').nth(1).fill("8")
 
-  await expect(page.getByText("RECOVERY")).toBeVisible()
+  await expect(page.getByTestId("set-comparison").first()).toHaveText("Recovery set")
   await expect(page.getByTestId("lighter-target")).toHaveCount(0)
 })
 
-// The ledger redesign expresses set state through ink + the left state-edge only;
-// a set row is born at its final geometry and never resizes on completion. A
-// completed set's input must match the still-active set's input exactly.
+// A set row's fields are born at their final size and never resize on
+// completion, so the next tap lands where the last one did.
 test("completed set keeps fixed geometry (no size morph)", async ({ page }) => {
   await seedBaseStorage(page)
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
@@ -382,19 +420,26 @@ test("completed set keeps fixed geometry (no size morph)", async ({ page }) => {
   }
 })
 
-test("plate toggle is single button and flips label", async ({ page }) => {
+test("counting plates per side or in total changes the plates shown and is remembered", async ({ page }) => {
   await seedBaseStorage(page)
   await page.goto(`/workout/session?routineId=${routine.id}&gym=sowa`)
 
   const weightInput = page.locator('input[type="number"]').nth(0)
   await weightInput.fill("135")
 
-  const toggle = page.getByRole("button", { name: /per side|total/i }).first()
-  await expect(toggle).toBeVisible()
-  const initialLabel = (await toggle.textContent()) || ""
-  await toggle.click()
-  const nextLabel = (await toggle.textContent()) || ""
-  expect(nextLabel).not.toBe(initialLabel)
+  await expect(page.getByText("45 + 2×10 + 2.5 per side")).toBeVisible()
+
+  await openOptions(page)
+  await page.getByRole("tab", { name: "Total" }).click()
+  await closeOptions(page)
+  await expect(page.getByText("3×45 total")).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem("plate_mode_Overhand Row"))).toBe("total")
+
+  // With a bar, only what goes on it is counted.
+  await openOptions(page)
+  await page.getByLabel("Bar weight").fill("45")
+  await closeOptions(page)
+  await expect(page.getByText("2×45 total")).toBeVisible()
 })
 
 // Checking off a set should unselect all text boxes (drop the keyboard) and
@@ -488,7 +533,7 @@ test("resumes active session when routine is missing from library", async ({ pag
 test.describe("Browsing other days during an active workout", () => {
   test.use({ hasTouch: true })
 
-  // Days are picked from the month calendar now, not swiped between. The
+  // Days are picked on the Month face. The
   // behaviour under test is the same — browsing off the session's day — only
   // the gesture that gets you there changed.
   const selectDayOffset = async (page: any, offset: number) => {
@@ -498,7 +543,18 @@ test.describe("Browsing other days during an active workout", () => {
     const key = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(
       target.getDate(),
     ).padStart(2, "0")}`
-    await page.getByTestId(`calendar-day-${key}`).click()
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click()
+    const cell = page.getByTestId(`calendar-day-${key}`)
+    // Near the end of a month, tomorrow is on the next page.
+    if (!(await cell.count())) await page.getByRole("button", { name: offset > 0 ? "Next month" : "Previous month" }).click()
+    await cell.click()
+    await expect(cell).toHaveAttribute("aria-current", "date")
+    // A planned day opens its exercises; from there, or for a rest day by the
+    // first tab, on to the day itself.
+    const plan = page.getByRole("dialog")
+    if (await plan.isVisible()) await plan.getByRole("button", { name: "Go to this day" }).click()
+    else await page.getByRole("group", { name: "View" }).getByRole("button").first().click()
+    await expect(plan).toHaveCount(0)
   }
 
   const activeSession = {
@@ -529,46 +585,47 @@ test.describe("Browsing other days during an active workout", () => {
   const gotoHomeWithActiveSession = async (page: any) => {
     await seedBaseStorage(page, { session: activeSession })
     await page.goto("/")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
   }
 
-  test("picking another day leaves the active session view and shows a resume bar", async ({ page }) => {
+  test("picking another day leaves the active session view and says what is still running", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
 
     await selectDayOffset(page, 1)
 
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
     // The day is no longer rendered as the active session…
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toHaveCount(0)
-    await expect(page.getByRole("button", { name: "Discard Active Workout" })).toHaveCount(0)
-    // …but the workout stays reachable from the pinned bar.
-    await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible()
+    await expect(page.getByTestId("face-sub")).not.toContainText("In progress")
+    await expect(page.getByRole("button", { name: "Discard workout" })).toHaveCount(0)
+    // …but the workout stays one tap away, and named.
+    await expect(page.getByTestId("session-banner")).toContainText("Upper Body in progress")
+    await expect(page.getByRole("button", { name: "Resume Upper Body" })).toBeVisible()
 
     await selectDayOffset(page, 0)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0)
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
+    await expect(page.getByTestId("session-banner")).toHaveCount(0)
   })
 
-  test("the resume bar returns to the in-progress session", async ({ page }) => {
+  test("the main button returns to the in-progress session from any day", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
     await selectDayOffset(page, 1)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
 
-    await page.getByRole("button", { name: "Resume", exact: true }).click()
+    await page.getByRole("button", { name: "Resume Upper Body" }).click()
     await expect(page).toHaveURL(new RegExp(`/workout/session\\?routineId=${routine.id}`))
   })
 
   test("View day returns to the day the session was started on", async ({ page }) => {
     await gotoHomeWithActiveSession(page)
     await selectDayOffset(page, 1)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TOMORROW")
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Tomorrow")
     await selectDayOffset(page, 2)
-    await expect(page.getByTestId("selected-day-label")).toHaveText("UPCOMING")
+    await expect(page.getByTestId("selected-day-label")).not.toHaveText(/Today|Tomorrow/)
 
     await page.getByRole("button", { name: "View day" }).click()
-    await expect(page.getByTestId("selected-day-label")).toHaveText("TODAY")
-    await expect(page.getByRole("button", { name: "Resume Workout" })).toBeVisible()
+    await expect(page.getByTestId("selected-day-label")).toHaveText("Today")
+    await expect(page.getByRole("button", { name: /^Resume / })).toBeVisible()
   })
 })

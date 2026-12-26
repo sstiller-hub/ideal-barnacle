@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { plural } from "@/lib/utils"
-import { ChevronRight } from "lucide-react"
+import { CloseIcon, ForwardIcon } from "@/components/icons"
 import { getWorkoutHistory, type CompletedWorkout } from "@/lib/workout-storage"
 import { IosNavPage } from "@/components/ios/nav-bar"
 import { IosGroup, IosSectionHeader } from "@/components/ios/grouped"
@@ -367,10 +367,22 @@ export default function VolumeHistoryPage() {
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedPoint(null)}
-                style={{ background: "none", border: "none", color: "var(--ink-50)", cursor: "pointer", fontSize: "16px", padding: "0 0 0 8px" }}
+                aria-label="Close"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--ink-50)",
+                  cursor: "pointer",
+                  width: 44,
+                  height: 44,
+                  margin: "-12px -12px 0 0",
+                  display: "grid",
+                  placeItems: "center",
+                }}
               >
-                ✕
+                <CloseIcon size={20} />
               </button>
             </div>
 
@@ -503,7 +515,7 @@ export default function VolumeHistoryPage() {
                       strokeLinejoin="round"
                     />
                   </svg>
-                  <ChevronRight size={18} strokeWidth={2} className="ios-row__chevron" />
+                  <ForwardIcon size={18} strokeWidth={2} className="ios-row__chevron" />
                 </button>
               )
             })}

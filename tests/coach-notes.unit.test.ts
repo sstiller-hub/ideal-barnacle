@@ -5,7 +5,6 @@ import {
   describeResolveThreshold,
   formatClearedNoteLine,
   groupExerciseNotes,
-  selectGlobalNotes,
   selectWorkoutNotes,
   type CoachNote,
 } from "../lib/coach-notes"
@@ -53,7 +52,7 @@ test("exercise notes group by target, case-insensitively", () => {
   assert.equal(grouped.size, 2)
 })
 
-test("workout notes match the workout name, global notes carry no target", () => {
+test("workout notes match the workout name, and never include global ones", () => {
   const notes = [
     note({ id: "w", scope: "workout", target: "legs 2 – glutes + hamstrings" }),
     note({ id: "other", scope: "workout", target: "upper 1 – chest + lats" }),
@@ -66,7 +65,6 @@ test("workout notes match the workout name, global notes carry no target", () =>
     ["w"]
   )
   assert.deepEqual(selectWorkoutNotes(notes, "").map((n) => n.id), [])
-  assert.deepEqual(selectGlobalNotes(notes).map((n) => n.id), ["g"])
 })
 
 test("resolve thresholds read back in the note's own vocabulary", () => {

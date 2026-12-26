@@ -76,10 +76,9 @@ test("a completed day is titled by the workout actually done, not the scheduled 
 
   await page.goto("/")
 
-  await expect(page.getByText("COMPLETE", { exact: true })).toBeVisible()
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lower")
-  // The exercise also shows up as an all-time PR card, so scope to the list row.
-  await expect(page.getByText("Arsenal Pendulum Squat").first()).toBeVisible()
+  await expect(page.getByTestId("face-sub")).toHaveText(/^Done in 1 hr/)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Legs 1")
+  await expect(page.getByRole("button", { name: "View workout" })).toBeVisible()
   await expect(page.getByText("Incline Press Machine")).toHaveCount(0)
 })
 
@@ -101,7 +100,8 @@ test("caret picker offers the current program and swaps the list when nothing is
 
   await page.getByRole("menuitemradio", { name: "Legs 1 – Quad Dominant" }).click()
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lower")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Legs 1")
+  await expect(page.getByRole("button", { name: "Start Legs 1" })).toBeVisible()
   await expect(page.getByText("Arsenal Pendulum Squat")).toBeVisible()
   await expect(page.getByText("Overhand row", { exact: true })).toHaveCount(0)
 
@@ -109,7 +109,7 @@ test("caret picker offers the current program and swaps the list when nothing is
   await page.getByRole("heading", { level: 1 }).click()
   await page.getByRole("menuitemradio", { name: "Upper 1 – Chest + Lats" }).click()
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Upper")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Upper 1")
   await expect(page.getByText("Incline Press Machine")).toBeVisible()
   await expect(page.getByText("Arsenal Pendulum Squat")).toHaveCount(0)
 })

@@ -35,10 +35,14 @@ which is what `cssEntry` points at. **Run it before every `package-build.mjs`.**
 
 `.ds-sync/tw-input.css` does three things beyond importing `globals.css`:
 
-1. Adds Google Fonts `@import`s for **Geist / Geist Mono**. The app loads these
-   via `next/font` in `app/layout.tsx`, so they are absent from any bundle built
-   from source — without this every design falls back to a system font. Same
-   family, web-served instead of self-hosted.
+1. Supplies the fonts. The app loads **Google Sans Flex** via `next/font/local`
+   in `app/layout.tsx`, which defines `--font-akt-sans`, `--font-akt-display`
+   and `--font-akt-label`. None of that exists in a bundle built from source, so
+   `tw-input.css` must declare three `@font-face` rules over
+   `app/fonts/GoogleSansFlex.woff2` (same `font-stretch` and `font-weight` as
+   `layout.tsx`) and set those three variables on `:root`. Without them every
+   design falls back to a system font. **Not yet re-synced since the font
+   changed**: an existing `tw-input.css` still imports Geist and needs this edit.
 2. `@source` directives so the scan reaches `components/`, `app/` and the
    authored previews.
 3. **`@source inline(...)` safelists.** Tailwind only emits classes it sees
@@ -115,7 +119,7 @@ editing `emit.mjs` — it's the app contract surface.
   no props and renders its own annotated current/proposed/compact comparison in
   orange/green/purple — deliberately off-palette. Consider dropping it from the
   synced scope if the design agent starts imitating those colours.
-- The bundle inlines **54 npm packages** (Radix, recharts, lucide). A major bump
+- The bundle inlines **54 npm packages** (Radix, recharts, iconoir). A major bump
   in any of them changes the bundle wholesale.
 - **Styling drifts when unrelated app code changes.** `tw-input.css`'s `@source`
   directives scan all of `components/` and `app/`, so Tailwind's emitted utility

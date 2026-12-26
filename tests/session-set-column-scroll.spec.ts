@@ -1,9 +1,8 @@
 import { test, expect, type Page } from "@playwright/test"
 
-// The set column scrolls. A Safari tab on an iPhone leaves ~659pt for the
-// page, so a six-set exercise with the plate panel open runs past the fold;
-// before this, nothing could reach the last sets. Each exercise page now
-// scrolls vertically on its own while the pager keeps the horizontal axis.
+// The set list scrolls. A Safari tab on an iPhone leaves ~659pt for the page,
+// so a six-set exercise runs past the fold. Each exercise's list scrolls
+// vertically on its own while the pager keeps the horizontal axis.
 
 test.use({ viewport: { width: 393, height: 659 }, hasTouch: true, isMobile: true })
 
@@ -23,6 +22,7 @@ const routine = {
 
 async function startSession(page: Page) {
   await page.addInitScript((routineSeed) => {
+    localStorage.setItem("akt_cluster_layout_v1", "sets")
     localStorage.setItem("workout_routines_v2", JSON.stringify([routineSeed]))
     localStorage.removeItem("workout_history")
     localStorage.removeItem("workoutSessions")
@@ -36,7 +36,7 @@ async function startSession(page: Page) {
 
 const firstPage = (page: Page) => page.getByTestId("exercise-page").first()
 const setInputs = (page: Page) =>
-  firstPage(page).locator('input[type="number"]:not([aria-label="Bar weight"]):not([aria-label="Seat setting"])')
+  firstPage(page).locator('input[type="number"]')
 
 const pagerState = (page: Page) =>
   page.evaluate(() => {
@@ -60,11 +60,11 @@ test("the last set below the fold is reachable by scrolling the page, and the ex
   // The precondition that made this a bug: the sixth set starts off-screen.
   expect(before.y).toBeGreaterThan(pagerBox.y + pagerBox.height - 40)
 
-  await pager.hover()
+  await firstPage(page).getByTestId("set-list").hover()
   await page.mouse.wheel(0, 1500)
   await page.waitForTimeout(600)
 
-  expect(await firstPage(page).evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await firstPage(page).getByTestId("set-list").evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await expect(lastWeight).toBeInViewport()
   await lastWeight.fill("225")
   await expect(lastWeight).toHaveValue("225")
@@ -75,7 +75,7 @@ test("the last set below the fold is reachable by scrolling the page, and the ex
 
 test("a vertical scroll does not leave the pager reading the next layout drift as a swipe", async ({ page }) => {
   await startSession(page)
-  await page.getByTestId("exercise-pager").hover()
+  await firstPage(page).getByTestId("set-list").hover()
   await page.mouse.wheel(0, 800)
   await page.waitForTimeout(600)
 
@@ -95,8 +95,7 @@ test("a vertical scroll does not leave the pager reading the next layout drift a
 
 test("a horizontal swipe still changes exercise from a scrolled page", async ({ page }) => {
   await startSession(page)
-  const pager = page.getByTestId("exercise-pager")
-  await pager.hover()
+  await firstPage(page).getByTestId("set-list").hover()
   await page.mouse.wheel(0, 800)
   await page.waitForTimeout(600)
 

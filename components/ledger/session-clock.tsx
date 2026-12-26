@@ -36,7 +36,7 @@ export function SessionClock({ startedAt, render }: SessionClockProps) {
     <span
       style={{
         fontFamily: "var(--font-display)",
-        fontSize: "21px",
+        fontSize: "16px",
         lineHeight: 1,
         color: "var(--ink-95)",
         fontVariantNumeric: "tabular-nums",
