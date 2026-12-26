@@ -6,6 +6,7 @@ import { computeWorkoutVolume, type CompletedSetRecord } from "@/lib/workout-ana
 import { runWorkoutAnalytics } from "@/lib/workout-analytics-server"
 import { resolveCoachNotesForWorkout } from "@/lib/coach-notes-server"
 import { completedSetsIn, countCloudSets } from "@/lib/set-counts"
+import { isNewlyFinished, refreshWidget } from "@/lib/widget-refresh"
 
 type WorkoutExerciseInsert = {
   workout_id: string
@@ -239,6 +240,9 @@ export async function POST(request: Request) {
         console.error("Coach note resolution failed during commit:", error)
       }
     }
+
+    // Last, once everything the widget reads has been written.
+    if (isNewlyFinished(workout.completed_at, saved?.completed_at)) await refreshWidget()
 
     return NextResponse.json({
       workout_id: workout.workout_id,
