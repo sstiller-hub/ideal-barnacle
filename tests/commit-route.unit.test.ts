@@ -10,6 +10,19 @@ import type { AddressInfo } from "node:net"
 const saved = { completedAt: null as string | null, sets: 0 }
 let writes: string[] = []
 
+// Stands in for the task that redraws the widget.
+let fires: Array<{ authorization?: string; body: string; writesBefore: number }> = []
+let fireStatus = 200
+const widgetTask = http.createServer((request, response) => {
+  let body = ""
+  request.on("data", (chunk) => (body += chunk))
+  request.on("end", () => {
+    fires.push({ authorization: request.headers.authorization, body, writesBefore: writes.length })
+    response.writeHead(fireStatus, { "content-type": "application/json" })
+    response.end("{}")
+  })
+})
+
 const supabase = http.createServer((request, response) => {
   let body = ""
   request.on("data", (chunk) => (body += chunk))
@@ -41,16 +54,20 @@ before(async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${(supabase.address() as AddressInfo).port}`
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test"
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test"
+  await new Promise<void>((resolve) => widgetTask.listen(0, "127.0.0.1", resolve))
   ;({ POST } = await import("../app/api/workouts/commit/route"))
 })
 
 after(() => {
   supabase.close()
   supabase.closeAllConnections()
+  widgetTask.close()
+  widgetTask.closeAllConnections()
 })
 
-async function commit(setCount: number, { finished = true } = {}) {
+async function commit(setCount: number, { finished = true, completedAt = "2026-03-23T15:00:00Z" } = {}) {
   writes = []
+  fires = []
   const response = await POST(
     new Request("http://akt.test/api/workouts/commit", {
       method: "POST",
@@ -59,7 +76,7 @@ async function commit(setCount: number, { finished = true } = {}) {
         workout: {
           workout_id: "550e8400-e29b-41d4-a716-446655440000",
           started_at: "2026-03-23T14:00:00Z",
-          completed_at: finished ? "2026-03-23T15:00:00Z" : null,
+          completed_at: finished ? completedAt : null,
           updated_at_client: 1,
           schema_version: 1,
         },
@@ -96,4 +113,56 @@ test("the same sets again, or more of them, are saved", async () => {
 test("a workout still running may lose sets", async () => {
   Object.assign(saved, { completedAt: null, sets: 5 })
   assert.equal((await commit(1, { finished: false })).status, 200)
+})
+
+const configureWidget = (on: boolean) => {
+  if (on) {
+    process.env.WIDGET_TASK_URL = `http://127.0.0.1:${(widgetTask.address() as AddressInfo).port}/fire`
+    process.env.WIDGET_TASK_TOKEN = "secret"
+  } else {
+    delete process.env.WIDGET_TASK_URL
+    delete process.env.WIDGET_TASK_TOKEN
+  }
+}
+
+test("finishing a workout refreshes the widget once, after everything is saved", async () => {
+  configureWidget(true)
+  Object.assign(saved, { completedAt: null, sets: 0 })
+  const completedAt = new Date().toISOString()
+  assert.equal((await commit(3, { completedAt })).status, 200)
+  assert.equal(fires.length, 1)
+  assert.equal(fires[0].authorization, "Bearer secret")
+  assert.equal(fires[0].body, "{}")
+  assert.equal(fires[0].writesBefore, writes.length)
+
+  // The same workout sent again is not a new one.
+  Object.assign(saved, { completedAt, sets: 3 })
+  assert.equal((await commit(3, { completedAt })).status, 200)
+  assert.equal(fires.length, 0)
+})
+
+test("a running workout, an old one, or no settings: the widget is left alone", async () => {
+  configureWidget(true)
+  Object.assign(saved, { completedAt: null, sets: 0 })
+  await commit(3, { finished: false })
+  assert.equal(fires.length, 0)
+  await commit(3, { completedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() })
+  assert.equal(fires.length, 0)
+
+  configureWidget(false)
+  assert.equal((await commit(3, { completedAt: new Date().toISOString() })).status, 200)
+  assert.equal(fires.length, 0)
+})
+
+test("a widget that can't be refreshed never fails the workout", async () => {
+  configureWidget(true)
+  Object.assign(saved, { completedAt: null, sets: 0 })
+  fireStatus = 401
+  assert.equal((await commit(3, { completedAt: new Date().toISOString() })).status, 200)
+  assert.equal(fires.length, 1)
+  fireStatus = 200
+
+  process.env.WIDGET_TASK_URL = "http://127.0.0.1:1/fire"
+  assert.equal((await commit(3, { completedAt: new Date().toISOString() })).status, 200)
+  configureWidget(false)
 })
