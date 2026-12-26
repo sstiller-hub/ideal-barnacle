@@ -2877,7 +2877,6 @@ export default function WorkoutSessionComponent({
           <button
             type="button"
             onClick={() => setShowSoFar((value) => !value)}
-            data-testid="workout-readout"
             style={{
               minHeight: 44,
               minWidth: 0,
@@ -2885,36 +2884,41 @@ export default function WorkoutSessionComponent({
               background: "transparent",
               border: "none",
               color: "#fff",
-              fontSize: 17,
-              fontWeight: 500,
+              textAlign: "center",
               whiteSpace: "nowrap",
               cursor: "pointer",
             }}
           >
-            {showSoFar ? (
-              <>
-                {session?.startedAt ? (
-                  <SessionClock
-                    startedAt={session.startedAt}
-                    render={(formatted) => <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatted} in</span>}
-                  />
-                ) : null}
-                <span style={{ marginLeft: 8, fontWeight: 400, color: "var(--ink-70)" }}>
-                  {formatVolumeK(totalVolume)} lb lifted
-                </span>
-              </>
-            ) : setsLeft === 0 ? (
-              "All sets done"
-            ) : (
-              <>
-                {setsLeft} {plural(setsLeft, "set", "sets")}
-                {timeLeft !== null ? (
-                  <span style={{ marginLeft: 8, fontWeight: 400, color: "var(--ink-70)" }}>{timeLeft} min left</span>
-                ) : (
-                  " left"
-                )}
-              </>
-            )}
+            <span data-testid="workout-readout" style={{ display: "block", fontSize: 17, lineHeight: "22px", fontWeight: 500 }}>
+              {showSoFar ? (
+                `${formatVolumeK(totalVolume)} lb lifted`
+              ) : setsLeft === 0 ? (
+                "All sets done"
+              ) : (
+                <>
+                  {setsLeft} {plural(setsLeft, "set", "sets")}
+                  {timeLeft !== null ? (
+                    <span style={{ marginLeft: 8, fontWeight: 400, color: "var(--ink-70)" }}>{timeLeft} min left</span>
+                  ) : (
+                    " left"
+                  )}
+                </>
+              )}
+            </span>
+            {session?.startedAt ? (
+              <span
+                data-testid="elapsed-time"
+                style={{ display: "block", fontSize: 15, lineHeight: "20px", color: "var(--ink-70)" }}
+              >
+                <SessionClock
+                  startedAt={session.startedAt}
+                  render={(formatted) => (
+                    <span style={{ color: "#fff", fontVariantNumeric: "tabular-nums" }}>{formatted}</span>
+                  )}
+                />{" "}
+                elapsed
+              </span>
+            ) : null}
           </button>
           <button
             type="button"

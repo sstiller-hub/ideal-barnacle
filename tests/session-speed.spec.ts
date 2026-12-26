@@ -57,7 +57,7 @@ test.describe("Rest", () => {
     await repsOf(page).fill("8")
     await page.locator('button[aria-label="Complete Set"]:not([disabled])').first().click()
 
-    const clock = page.locator("text=/^\\d+:\\d{2}$/").first()
+    const clock = page.getByRole("timer")
     await expect(clock).toBeVisible()
     const before = (await clock.textContent()) || ""
     await page.getByRole("button", { name: "−30" }).click()
