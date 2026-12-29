@@ -44,6 +44,8 @@ async function open(page: Page, { history = [workout("w14", 14, NAMES[0], 180), 
       if (localStorage.getItem("faces-seeded")) return
       localStorage.setItem("faces-seeded", "1")
       localStorage.setItem("workout_history", JSON.stringify(seed))
+      // Already done here, or on a Tuesday it moves today's Upper 1 to Wednesday.
+      localStorage.setItem("upper1_wednesday_move_v1", "done")
       localStorage.setItem("workout_schedule", JSON.stringify({ [today]: planned }))
     },
     {

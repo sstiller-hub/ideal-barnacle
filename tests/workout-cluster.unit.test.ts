@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { CLUSTER_LAYOUTS, clusterPose, GAUGE_RADIUS, repsScale, weightScale } from "../lib/cluster-layout"
+import { readFileSync } from "node:fs"
+import { CLUSTER_LAYOUTS, clusterPose, fitsSideRail, GAUGE_RADIUS, repsScale, SIDE_RAIL, weightScale } from "../lib/cluster-layout"
 import { compareSet, targetForSet } from "../lib/set-comparison"
 import { minutesLeft } from "../lib/time-left"
 import { calculatePlates, platesText } from "../lib/plate-math"
@@ -128,4 +129,18 @@ test("plates: per side with a bar, in total, and capped by the machine", () => {
   assert.equal(platesText(calculatePlates(90, 0, "total")), "2×45")
   assert.equal(platesText(calculatePlates(100, 0, "per-side", 25)), "2×25")
   assert.deepEqual(calculatePlates(45, 45, "per-side"), [])
+})
+
+test("the controls stand beside the page only where the strip has room for them", () => {
+  assert.equal(fitsSideRail({ strip: 84, height: 678, bottom: 34 }), true)
+  assert.equal(fitsSideRail({ strip: 0, height: 844, bottom: 34 }), false)
+  // A notch beside the page, and a strip too short to hold them under the icons.
+  assert.equal(fitsSideRail({ strip: 59, height: 844, bottom: 34 }), false)
+  assert.equal(fitsSideRail({ strip: 84, height: 600, bottom: 34 }), false)
+})
+
+test("the stylesheet starts the side controls where the layout says", () => {
+  const css = readFileSync("app/globals.css", "utf8")
+  const rule = css.match(/\.cluster-footer\[data-rail="true"\] \{[^}]*\}/)?.[0]
+  assert.match(rule ?? "", new RegExp(`top: ${SIDE_RAIL.top}px;`))
 })
