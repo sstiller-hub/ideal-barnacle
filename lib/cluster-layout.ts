@@ -27,6 +27,18 @@ export const GAUGE_RADIUS = 112
 /** Exercise name and set line, at the top of every page. */
 export const TITLE_HEIGHT = 60
 
+/**
+ * The controls standing in the strip beside the page, under the camera. `top`
+ * clears the camera and the status icons at their tallest, with two Live
+ * Activities running. Nothing reports that height to a web page, so it was
+ * measured on the iPhone Duo's outer display. app/globals.css has it too.
+ */
+export const SIDE_RAIL = { top: 248, minStrip: 76, minHeight: 372 }
+
+export function fitsSideRail({ strip, height, bottom }: { strip: number; height: number; bottom: number }): boolean {
+  return strip >= SIDE_RAIL.minStrip && height - SIDE_RAIL.top - Math.max(16, bottom) >= SIDE_RAIL.minHeight
+}
+
 type Canvas = {
   w: number
   h: number

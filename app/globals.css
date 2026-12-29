@@ -1111,6 +1111,42 @@
   --cluster-control: clamp(56px, calc(var(--app-vh) * 0.08), 68px);
 }
 
+.cluster-footer {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px calc(20px + var(--safe-right)) max(16px, env(safe-area-inset-bottom, 0px)) calc(20px + var(--safe-left));
+}
+
+/* The same controls standing in the status icons' strip, below the camera.
+   The camera sits 6px towards the page from the middle of the strip, and they
+   line up with it. `top` is SIDE_RAIL.top in lib/cluster-layout.ts. */
+.cluster-footer[data-rail="true"] {
+  position: absolute;
+  z-index: 3;
+  top: 248px;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  align-items: center;
+  justify-content: space-between;
+  width: var(--safe-right);
+  margin: 0;
+  padding: 0 12px 0 0;
+}
+
+.side-rail-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: env(safe-area-inset-right, 0px);
+  height: env(safe-area-inset-bottom, 0px);
+}
+
 /* ==========================================================================
    Home (components/home). One column on a phone; on an unfolded foldable the
    picture sits beside the words instead of between them.

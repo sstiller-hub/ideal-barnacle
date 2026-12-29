@@ -76,6 +76,7 @@ import { haptic, playRestChime, primeRestChime } from "@/lib/session-feedback"
 import { CoachNoteList } from "@/components/coach-note-card"
 import { describeEquipment, getCachedEquipment, loadActiveEquipment, usesWeightStack } from "@/lib/equipment"
 import { useCoachNotes } from "@/hooks/useCoachNotes"
+import { useSideRail } from "@/hooks/useSideRail"
 import { CLUSTER_LAYOUTS, clusterPose, type ClusterLayout } from "@/lib/cluster-layout"
 import { compareSet, type LastSet } from "@/lib/set-comparison"
 import { calculatePlates, getMaxPlateForExercise } from "@/lib/plate-math"
@@ -2642,11 +2643,14 @@ export default function WorkoutSessionComponent({
     setSelectedField("weight")
   }, [currentExerciseIndex])
 
+  const [sideRailProbeRef, sideRail] = useSideRail()
+
   // The gauges are laid out to the space the pager really has: notes, a small
   // screen and an unfolded one all change it.
   useIsomorphicLayoutEffect(() => {
     const container = scrollContainerRef.current
-    if (!container) return
+    // Where the controls go decides how much room there is.
+    if (!container || sideRail === null) return
     const measure = () => {
       const { offsetWidth: width, offsetHeight: height } = container
       if (!width || !height) return
@@ -2657,7 +2661,7 @@ export default function WorkoutSessionComponent({
     const observer = new ResizeObserver(measure)
     observer.observe(container)
     return () => observer.disconnect()
-  }, [isPagerReady])
+  }, [isPagerReady, sideRail])
 
   // Keyboard accessory bar. The iOS number pad has no return key, so every
   // Enter shortcut on the set row never exists on the phone: changing a number
@@ -2855,6 +2859,7 @@ export default function WorkoutSessionComponent({
         color: "#fff",
       }}
     >
+      <span ref={sideRailProbeRef} className="side-rail-probe" aria-hidden="true" />
       <header
         style={{
           flexShrink: 0,
@@ -2960,6 +2965,8 @@ export default function WorkoutSessionComponent({
           minHeight: 0,
           marginLeft: "env(safe-area-inset-left, 0px)",
           marginRight: "env(safe-area-inset-right, 0px)",
+          // With the controls beside it, the page runs down to the edge itself.
+          marginBottom: sideRail ? "max(16px, env(safe-area-inset-bottom, 0px))" : undefined,
         }}
       >
         {pose ? (
@@ -3023,27 +3030,22 @@ export default function WorkoutSessionComponent({
         </div>
       </div>
 
+      {/* While a number is typed, the keyboard and its bar take over. */}
       <footer
-        style={{
-          position: "relative",
-          flexShrink: 0,
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px",
-          width: "100%",
-          maxWidth: 560,
-          margin: "0 auto",
-          padding:
-            "8px calc(20px + env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px))",
-        }}
+        className="cluster-footer"
+        data-testid="cluster-controls"
+        data-rail={sideRail === true}
+        style={{ visibility: sideRail && editingSet ? "hidden" : undefined }}
       >
         <ClusterToolbar
+          vertical={sideRail === true}
           layout={shownLayout}
           onLayoutChange={changeLayout}
           onReorder={exercises.length > 1 ? () => setIsReorderOpen(true) : undefined}
           onOptions={() => setIsOptionsOpen(true)}
         />
         <ClusterActions
+          vertical={sideRail === true}
           label={action.label}
           quiet={action.quiet}
           onAction={runAction}
